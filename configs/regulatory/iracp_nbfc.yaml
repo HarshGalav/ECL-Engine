@@ -1,0 +1,78 @@
+# IRACP provisioning norms for NBFCs (used for the Ind AS impairment-reserve comparison).
+#
+# TODO(verify): EVERY value below is a best-recall placeholder written by the engine's
+# developer, NOT a value checked against the RBI text. Check each one against the current
+# Master Direction (and later amendments), then set the value's `verified: true` and fill
+# `verified_by` / `verified_on` at the top. Until then every report shows an
+# "UNVERIFIED REGULATORY INPUTS" banner.
+table: iracp_nbfc
+title: "NBFC asset classification and provisioning (IRACP) rates"
+source_document: >-
+  RBI Master Direction - Reserve Bank of India (Non-Banking Financial Company -
+  Scale Based Regulation) Directions, 2023 (DoR.FIN.REC.No.45/03.10.119/2023-24),
+  as amended; prudential norms on asset classification and provisioning.
+verified: false
+verified_by: null
+verified_on: null
+
+standard_asset_rate:
+  base:
+    value: 0.0040
+    source: "SBR Master Direction, provisioning for standard assets (NBFC-BL glide path to 0.40%)"
+    confidence: medium
+    note: "TODO(verify) the glide-path date and whether 0.25% still applies to any NBFC-BL book."
+  middle:
+    value: 0.0040
+    source: "SBR Master Direction, provisioning for standard assets (NBFC-ML)"
+    confidence: medium
+  upper:
+    value: 0.0040
+    source: "SBR Master Direction, differentiated standard-asset provisioning for NBFC-UL"
+    confidence: low
+    note: >-
+      TODO(verify) NBFC-UL has differentiated rates by exposure type (e.g. CRE, CRE-RH,
+      farm/SME, others). This single 'others' rate is a simplification.
+
+substandard_rate:
+  value: 0.10
+  source: "SBR Master Direction, provisioning for sub-standard assets"
+  confidence: high
+
+doubtful_unsecured_rate:
+  value: 1.00
+  source: "SBR Master Direction, doubtful assets - portion not covered by realisable security"
+  confidence: high
+
+doubtful_secured_rate_by_age:
+  up_to_1y:
+    value: 0.20
+    source: "SBR Master Direction, doubtful assets - secured portion, doubtful up to one year"
+    confidence: high
+  over_1y_to_3y:
+    value: 0.30
+    source: "SBR Master Direction, doubtful assets - secured portion, doubtful one to three years"
+    confidence: high
+  over_3y:
+    value: 0.50
+    source: "SBR Master Direction, doubtful assets - secured portion, doubtful more than three years"
+    confidence: high
+
+loss_rate:
+  value: 1.00
+  source: "SBR Master Direction, loss assets - fully written off or 100% provided"
+  confidence: high
+
+npa_dpd_threshold_by_layer:
+  base:
+    value: 90
+    source: "SBR Master Direction, NPA classification glide path for NBFC-BL (>150 to >90 days)"
+    confidence: medium
+    note: "TODO(verify) NBFC-BL reaches 'overdue > 90 days' from 31 March 2026 under the glide path."
+  middle:
+    value: 90
+    source: "SBR Master Direction, NPA classification (overdue more than 90 days)"
+    confidence: high
+  upper:
+    value: 90
+    source: "SBR Master Direction, NPA classification (overdue more than 90 days)"
+    confidence: high

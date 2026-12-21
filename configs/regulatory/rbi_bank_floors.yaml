@@ -1,0 +1,74 @@
+# RBI ECL directions for commercial banks (effective 1 April 2027): prudential floors,
+# regulatory PD floor and backstop LGDs.
+#
+# TODO(verify): EVERY value below is a best-recall placeholder written by the engine's
+# developer, NOT a value checked against the RBI text. The product-level floor table must be
+# copied from the Annex of the final directions. Confidence on the floor table is LOW.
+# Until verified, every report shows an "UNVERIFIED REGULATORY INPUTS" banner.
+table: rbi_bank_floors
+title: "RBI ECL directions for commercial banks - floors and backstops"
+source_document: >-
+  RBI directions on Expected Credit Loss framework for commercial banks (excluding SFBs,
+  payments banks, LABs), effective 1 April 2027; Annex on prudential floors.
+verified: false
+verified_by: null
+verified_on: null
+
+pd_floor:
+  value: 0.0003
+  source: "RBI ECL directions, regulatory PD floor of 0.03% (as stated in the product brief)"
+  confidence: medium
+
+# Product categories are mapped from client products in client config
+# (regulatory.bank_floor_product_map). Products with no mapping use 'other'.
+stage1_floor_by_product:
+  farm_credit_msme:
+    value: 0.0025
+    source: "RBI ECL directions, Annex - Stage 1 floor, farm credit and MSME"
+    confidence: low
+  cre:
+    value: 0.0100
+    source: "RBI ECL directions, Annex - Stage 1 floor, commercial real estate"
+    confidence: low
+  cre_rh:
+    value: 0.0075
+    source: "RBI ECL directions, Annex - Stage 1 floor, CRE - residential housing"
+    confidence: low
+  other:
+    value: 0.0040
+    source: "RBI ECL directions, Annex - Stage 1 floor, all other loans"
+    confidence: low
+
+stage2_floor_by_product:
+  farm_credit_msme:
+    value: 0.0150
+    source: "RBI ECL directions, Annex - Stage 2 floor, farm credit and MSME"
+    confidence: low
+  cre:
+    value: 0.0500
+    source: "RBI ECL directions, Annex - Stage 2 floor, commercial real estate"
+    confidence: low
+  cre_rh:
+    value: 0.0500
+    source: "RBI ECL directions, Annex - Stage 2 floor, CRE - residential housing"
+    confidence: low
+  other:
+    value: 0.0500
+    source: "RBI ECL directions, Annex - Stage 2 floor, all other loans"
+    confidence: low
+
+# Backstop LGDs used where a segment lacks enough loss data. The product brief gives
+# 30% / 65% / 70% by exposure type; the mapping of rate to type is TODO(verify).
+backstop_lgd:
+  secured_eligible_collateral:
+    value: 0.30
+    source: "RBI ECL directions - backstop LGD (mapping to exposure type TODO(verify))"
+    confidence: low
+  senior_unsecured:
+    value: 0.65
+    source: "RBI ECL directions - backstop LGD (mapping to exposure type TODO(verify))"
+    confidence: low
+  subordinated:
+    value: 0.70
+    source: "RBI ECL directions - backstop LGD (mapping to exposure type TODO(verify))"
+    confidence: low

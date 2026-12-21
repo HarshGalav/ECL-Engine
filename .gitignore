@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Secrets
+.env
+.env.*
+
+# Client data must never be committed
+data/clients/
+data/synthetic/*
+!data/synthetic/.gitkeep
+runs/
+
+# Spreadsheets only allowed inside tests/golden
+*.xlsx
+!tests/golden/**/*.xlsx

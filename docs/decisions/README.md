@@ -1,0 +1,13 @@
+# Architecture decision records
+
+| # | Title | Status |
+| --- | --- | --- |
+| [0001](0001-architecture.md) | Overall architecture and stack | accepted |
+| [0002](0002-default-definition-dpd-gt-90.md) | Default definition: DPD > 90 | accepted |
+| [0003](0003-prepayment-and-transition-conditioning.md) | Prepayment enters once; matrix conditional on survival | accepted |
+| [0004](0004-discounting-units.md) | Discount-rate units; one discounting path per LGD method | accepted |
+| [0005](0005-restricted-segment-filters.md) | Restricted AST for segment filters | accepted |
+| [0006](0006-byte-reproducibility.md) | Byte-for-byte reproducibility measures | accepted |
+| [0007](0007-reportlab-for-pdf.md) | reportlab for PDF output | accepted |
+| [0008](0008-golden-test-workbook.md) | Golden test workbook with live formulas | accepted |
+| [0009](0009-regulatory-placeholders.md) | Regulatory tables: best-recall values, flagged | accepted |

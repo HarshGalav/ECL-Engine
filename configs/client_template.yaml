@@ -1,0 +1,130 @@
+# Client configuration template. Copy per client; never fork the code.
+# Keys are validated: unknown or misspelt keys are errors.
+client:
+  name: "Example NBFC"
+  framework: "ind_as_nbfc"          # ind_as_nbfc | rbi_bank | ifrs9
+  nbfc_layer: "middle"              # base | middle | upper; null unless ind_as_nbfc
+  reporting_date: "2026-12-31"
+  currency: "INR"
+
+# client column -> canonical field. Must be approved by a human (see `ecl map-suggest`).
+# Empty here because the synthetic tape already uses canonical names.
+column_mapping: {}
+
+pii:
+  allow_columns: []                 # columns kept even though they look like personal data
+
+segmentation:
+  segments:
+    - name: "vehicle_secured"
+      filter: "product == 'vehicle' and secured_flag"
+    - name: "unsecured_personal"
+      filter: "product == 'personal' and not secured_flag"
+      parent: "other"
+    - name: "gold_secured"
+      filter: "product == 'gold' and secured_flag"
+      parent: "other"
+  fallback_segment: "other"
+  min_defaults_per_segment: 30      # thinner segments merge into `parent`; the merge is logged
+
+default_definition:
+  dpd_threshold: 90
+  comparison: "gt"                  # default when DPD > 90 (RBI NPA wording). "ge" = DPD >= 90
+  include_restructured_impaired: true
+  include_written_off: true
+  borrower_level_default: false
+
+staging:
+  stage2_dpd_threshold: 30          # Stage 2 when DPD > 30 (rebuttable presumption backstop)
+  stage2_comparison: "gt"
+  sicr:
+    lifetime_pd_relative_increase: 2.0      # current lifetime PD > 2x origination lifetime PD
+    lifetime_pd_absolute_increase: 0.005    # AND increase > 50 bps
+    sma_history_months: 12                  # SMA-1/SMA-2 at any month-end in the last 12 months
+    restructured_non_impaired: true
+    watchlist: true
+    bureau_score_drop: 50
+  cure_probation_months:
+    stage2_to_1: 3
+    stage3_to_2: 6
+
+pd:
+  method: "roll_rate"
+  dpd_buckets: [0, 1, 31, 61, 91]   # lower bounds; last bucket = default (absorbing)
+  history_months: 36
+  horizon_months_max: 360
+  min_observations_per_row: 50
+
+lgd:
+  method_by_segment:
+    vehicle_secured: "collateral"
+    gold_secured: "collateral"
+    unsecured_personal: "workout"
+  default_method: "workout"
+  collateral_haircuts:
+    vehicle: 0.40
+    gold: 0.20
+    property: 0.30
+  recovery_cost_pct:
+    vehicle: 0.05
+    gold: 0.02
+    property: 0.05
+  time_to_recovery_months:
+    vehicle: 9
+    gold: 3
+    property: 36
+  discount_rate: "eir"
+  min_defaults_for_workout: 30
+  workout_window_months: 24
+  cures_as_zero_loss: false
+  lgd_floor: 0.0
+  backstop_file: "regulatory/rbi_bank_floors.yaml"
+  backstop_exposure_type_by_segment:
+    vehicle_secured: "secured_eligible_collateral"
+    gold_secured: "secured_eligible_collateral"
+    unsecured_personal: "senior_unsecured"
+    other: "senior_unsecured"
+
+ead:
+  prepayment_rate_annual: 0.08
+  prepayment_rate_annual_by_segment:
+    gold_secured: 0.0
+  ccf_by_product:
+    credit_line: 0.5
+  include_accrued_interest: true
+
+macro:
+  drivers: ["real_gdp_growth", "cpi_inflation", "repo_rate"]
+  model: "logit_regression"         # logit_regression | vasicek_z | none
+  driver_lag_quarters: 0
+  scenarios_file: "macro_scenarios.csv"
+  forecast_horizon_quarters: 12
+  reversion_quarters: 8
+  vasicek_rho: 0.12
+  vasicek_z_by_scenario: {base: 0.0, upside: 0.8, downside: -1.5}
+
+overlays:
+  - name: "Flood-affected district overlay"
+    segment: "vehicle_secured"
+    amount_inr: "2500000"
+    rationale: "Floods in Q3; model data predates event"
+    approved_by: "Risk Committee"
+    approved_on: "2026-12-20"
+
+regulatory:
+  iracp_file: "regulatory/iracp_nbfc.yaml"
+  bank_floors_file: null
+  pd_floor: 0.0003
+  bank_floor_product_map: {}
+
+reconciliation:
+  trial_balance_outstanding_inr: null
+  npa_return_total_inr: null
+  tolerance_inr: "1000"
+
+llm:
+  enabled: false
+  provider: "ollama"
+  allow_loan_level_data: false
+
+seed: 20261231

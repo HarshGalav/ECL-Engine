@@ -1,0 +1,15 @@
+# Modelling assumptions register
+
+Read by the methodology-document generator: keep the table format (one row per assumption,
+`|`-separated, no `|` inside cells). `Conservative?` is `conservative` (pushes ECL up or makes
+a check stricter) or `neutral`. `Verified` is `yes` only after a named owner has checked it.
+
+| ID | Statement | Rationale | Conservative? | Owner | Verified |
+| --- | --- | --- | --- | --- | --- |
+| A-001 | Default is DPD > 90, NPA classes, restructured-impaired or written-off (ADR 0002) | Matches RBI NPA wording and bucket edges | neutral | Product owner | yes |
+| A-002 | Stage 2 backstop is DPD > 30 | Ind AS 109 rebuttable presumption | neutral | Product owner | no |
+| A-003 | Monthly DPD transitions are time-homogeneous within the estimation window (Markov) | Standard roll-rate assumption; macro adjustment adds time variation | neutral | Model developer | no |
+| A-004 | EIR missing on the tape is derived from the contract rate (nominal annual, monthly compounding), ignoring fees | Tape has no fee data | neutral | Model developer | no |
+| A-005 | Prepayment is independent of default and constant over life | Usual simplification; rate 0 gives the conservative answer | neutral | Model developer | no |
+| A-006 | Regulatory rates and floors are best-recall placeholders until verified (ADR 0009) | No RBI text available to the developer | conservative | Product owner | no |
+| A-007 | Synthetic data parameters are illustrative and not calibrated to any lender | Phase 0 test data | neutral | Model developer | yes |
