@@ -1,0 +1,177 @@
+# ECL methodology: {{ cfg.client.name }}
+{% include "_banner.j2" %}
+Generated from the run's own configuration and code, so it describes what was calculated. Reporting date {{ cfg.client.reporting_date }}. Framework: {{ framework }}. Run {{ manifest.run_id }}. Code commit {{ manifest.git.commit or "packaged build" }}. "ADR" numbers refer to the decision records listed at the end.
+
+## 1. How the ECL is calculated
+ECL per loan = sum over scenarios of weight x sum over months t of marginal PD(t) x prepayment survival(t) x LGD(t) x EAD(t) x discount factor(t).
+- Stage 1 sums over the next 12 months, or the remaining life if shorter. Stage 2 and purchased or originated credit-impaired (POCI) loans sum over the remaining life, up to {{ cfg.pd.horizon_months_max }} months.
+- Stage 3 loans are already in default, so ECL is exposure today x LGD today.
+- The discount factor uses the effective interest rate (EIR), converted to a monthly rate as (1 + EIR)^(1/12) - 1. POCI loans use the credit-adjusted EIR when it is supplied (ADR 0004).
+- Results are stored in whole paise per loan. Totals are exact sums of the loan amounts (ADR 0013).
+
+## 2. Segmentation
+| Segment | Rule | Merges into, if too few defaults |
+{% for s in cfg.segmentation.segments %}
+| {{ s.name }} | {{ s.filter }} | {{ s.parent or "-" }} |
+{% endfor %}
+
+Loans that match no rule go to {{ cfg.segmentation.fallback_segment or "no segment (this is an error)" }}. Segments with fewer than {{ cfg.segmentation.min_defaults_per_segment }} defaulted loans in the estimation window use their parent's model.
+{% for m in params.segment_merges %}
+- Merged in this run: {{ m.segment }} into {{ m.merged_into }} ({{ m.defaults }} defaults).
+{% endfor %}
+
+## 3. Definition of default
+A loan is in default, and therefore in Stage 3, when any of these holds (ADR 0002):
+- days past due (DPD) are {{ default_text }};
+- the lender classifies it as {{ cfg.default_definition.npa_classes|join(", ") }};
+{% if cfg.default_definition.include_restructured_impaired %}
+- it was restructured in the last {{ cfg.default_definition.restructured_impaired_months }} months;
+{% endif %}
+{% if cfg.default_definition.include_written_off %}
+- it has been written off.
+{% endif %}
+Default is applied {{ "to every loan of the borrower" if cfg.default_definition.borrower_level_default else "loan by loan" }}.
+
+## 4. Staging
+A performing loan moves to Stage 2 when any of these holds:
+{% set sicr = cfg.staging.sicr %}
+- DPD are {{ stage2_text }};
+{% if sicr.lifetime_pd_relative_increase or sicr.lifetime_pd_absolute_increase is not none %}
+- its lifetime PD has risen against a loan with no arrears and the same remaining term: {% if sicr.lifetime_pd_relative_increase %}more than {{ sicr.lifetime_pd_relative_increase }} times{% endif %}{% if sicr.lifetime_pd_relative_increase and sicr.lifetime_pd_absolute_increase is not none %} and {% endif %}{% if sicr.lifetime_pd_absolute_increase is not none %}by more than {{ sicr.lifetime_pd_absolute_increase|pct|replace('%','') }} percentage points{% endif %} (ADR 0010);
+{% endif %}
+{% if sicr.sma_history_months %}
+- it was SMA-1 or SMA-2 at any month-end in the last {{ sicr.sma_history_months }} months;
+{% endif %}
+{% if sicr.restructured_non_impaired %}
+- it is restructured but not credit-impaired;
+{% endif %}
+{% if sicr.watchlist %}
+- it is on the watchlist;
+{% endif %}
+{% if sicr.bureau_score_drop %}
+- its bureau score has dropped by at least {{ sicr.bureau_score_drop }} points since origination.
+{% endif %}
+Cure takes {{ cfg.staging.cure_probation_months.stage3_to_2 }} clear months from Stage 3 to Stage 2, and {{ cfg.staging.cure_probation_months.stage2_to_1 }} clear months from Stage 2 to Stage 1.
+
+## 5. Probability of default (PD)
+Method: {{ cfg.pd.method|replace("_", " ") }}. Monthly transition matrices between DPD buckets are estimated per segment from {{ params.roll_rate_window[0] }} to {{ params.roll_rate_window[1] }}. Default is an absorbing state. Raising the matrix to the power t gives the cumulative PD at month t. Rows with fewer than {{ cfg.pd.min_observations_per_row }} observations use the whole portfolio. Closed loans are left out of the matrix, so prepayment is counted once, in the survival term (ADR 0003).
+{% if cfg.regulatory.pd_floor %}
+The 12-month PD is floored at {{ cfg.regulatory.pd_floor|pct(3) }} (ADR 0012).
+{% endif %}
+
+## 6. Loss given default (LGD)
+| Segment | Method | Fixed LGD | Completed workouts | Source |
+{% for r in params.lgd %}
+| {{ r.segment }} | {{ r.method }} | {{ r.lgd_scalar|pct(1) }} | {{ r.complete_workouts }} | {{ r.source }} |
+{% endfor %}
+
+Collateral LGD is the part of the exposure not covered by the collateral value after annual decline, haircut, recovery cost and time to recovery. The fixed LGD of a collateral segment applies only when the collateral value is missing. Workout LGD is based on recoveries over {{ cfg.lgd.workout_window_months }} months after default and needs at least {{ cfg.lgd.min_defaults_for_workout }} completed cases; otherwise the backstop LGD is used.
+| Collateral | Haircut | Recovery cost | Months to recovery | Annual value decline |
+{% for k in cfg.lgd.collateral_haircuts|sort %}
+| {{ k }} | {{ cfg.lgd.collateral_haircuts[k]|pct(0) }} | {{ cfg.lgd.recovery_cost_pct.get(k, 0.0)|pct(0) }} | {{ cfg.lgd.time_to_recovery_months[k] }} | {{ cfg.lgd.collateral_value_decline_annual.get(k, 0.0)|pct(0) }} |
+{% endfor %}
+
+## 7. Exposure at default (EAD)
+Term loans follow the contractual amortisation schedule{{ ", plus accrued interest" if cfg.ead.include_accrued_interest else "" }}. Default in month t is assumed to happen before that month's instalment. The annual prepayment rate is {{ cfg.ead.prepayment_rate_annual|pct(1) }}{% for k, v in cfg.ead.prepayment_rate_annual_by_segment.items() %}; {{ k }} {{ v|pct(1) }}{% endfor %}. Revolving lines use the drawn balance plus a credit conversion factor (CCF) times the undrawn limit.
+
+## 8. Forward-looking scenarios
+Model: {{ cfg.macro.model|replace("_", " ") }} (ADR 0011). Weights: {% for k, w in scenarios.items() %}{{ k }} {{ w|pct(0) }}{% if not loop.last %}, {% endif %}{% endfor %}. Scenarios apply for {{ cfg.macro.forecast_horizon_quarters }} quarters, then return to the long-run average over {{ cfg.macro.reversion_quarters }} quarters.
+{% if params.macro_fit %}
+| Term | Coefficient | p-value |
+{% for k, v in params.macro_fit.params.items() %}
+| {{ k }} | {{ "%.4f"|format(v) }} | {{ "<0.0001" if params.macro_fit.pvalues[k] < 0.0001 else "%.4f"|format(params.macro_fit.pvalues[k]) }} |
+{% endfor %}
+
+Fitted on {{ params.macro_fit.n_quarters }} quarters. Pseudo R-squared {{ "%.3f"|format(params.macro_fit.pseudo_r2) }}, Durbin-Watson {{ "%.2f"|format(params.macro_fit.durbin_watson) }}.
+{% for w in params.macro_fit.warnings %}
+- Warning: {{ w }}
+{% endfor %}
+{% endif %}
+
+## 9. Overlays and regulatory layer
+{% if overlays %}
+| Overlay | Amount | Rationale | Approved by |
+{% for o in overlays %}
+| {{ o.name }} | {{ o.amount_paise|cr }} | {{ o.rationale }} | {{ o.approved_by }} |
+{% endfor %}
+{% else %}
+No overlays were applied.
+{% endif %}
+{% if cfg.client.framework == "ind_as_nbfc" %}
+IRACP provisions are computed loan by loan for the {{ cfg.client.nbfc_layer }} layer. If they exceed the Ind AS allowance in total, the shortfall goes to an impairment reserve (ADR 0015).
+{% elif cfg.client.framework == "rbi_bank" %}
+Prudential floors apply to Stage 1 and Stage 2 by product category. Any top-up is shared across loans by exposure (ADR 0015). Stage 3 floors are not modelled.
+{% endif %}
+
+## 10. Validation results
+{% if validation.auc is defined %}
+Loans performing at {{ validation.observation_date }} were followed for 12 months. This check is in-sample: the model was estimated on data that includes these months. Predicted PDs are through-the-cycle and limited to each loan's remaining term.
+- Discrimination: AUC {{ "%.3f"|format(validation.auc) }}, Gini {{ "%.3f"|format(validation.gini) }}.
+{% if validation.share_of_defaults_from_stage1 is not none %}
+- {{ validation.share_of_defaults_from_stage1|pct(0) }} of the defaults were in Stage 1 at the start, so they missed Stage 2 at that date.
+{% endif %}
+{% for title, rows, key in calibration %}
+| {{ title }} | Loans | Defaults | Predicted PD | Observed rate | Jeffreys p | PD too low at 5%? |
+{% for r in rows %}
+| {{ r[key] }} | {{ r.loans }} | {{ r.defaults }} | {{ r.predicted_pd|pct }} | {{ r.observed_dr|pct }} | {{ "%.3f"|format(r.jeffreys_p) }} | {{ "yes" if r.pd_understated_5pct else "no" }} |
+{% endfor %}
+
+{% endfor %}
+| Stage at start | Loans | Defaults in 12 months | Default rate |
+{% for r in staging_quality %}
+| {{ r.stage }} | {{ r.loans }} | {{ r.defaults }} | {{ r.default_rate_12m|pct }} |
+{% endfor %}
+
+{% else %}
+There is less than 12 months of history, so calibration and discrimination cannot be tested.
+{% endif %}
+{% if backtest %}
+Out-of-time backtest: the engine was re-run at {{ backtest[0].observation_date }} on earlier data only, without the macro adjustment. Losses on loans that then defaulted are discounted to that date, as the ECL is. "Loss, model LGD" applies the LGD method of that date to the actual exposure. "Loss, no more recovery" counts only recoveries received so far, so it is an upper bound.
+| Segment | Loans | Predicted defaults | Actual defaults | 12-month ECL | Loss, model LGD | Loss, no more recovery |
+{% for r in backtest %}
+| {{ r.segment }} | {{ r.loans }} | {{ "%.0f"|format(r.predicted_defaults) }} | {{ r.defaults }} | {{ r.ecl_12m_paise|cr }} | {{ r.realised_loss_model_lgd_paise|cr }} | {{ r.realised_loss_no_further_recovery_paise|cr }} |
+{% endfor %}
+
+Exposure of the loans that defaulted, against the amortisation schedule projected a year earlier. A ratio above 100% means the EAD schedule is too low, because loans stop paying some months before they reach default (assumption A-013).
+| Segment | Scheduled exposure | Actual exposure | Actual / scheduled |
+{% for r in backtest if r.ead_schedule_paise %}
+| {{ r.segment }} | {{ r.ead_schedule_paise|cr }} | {{ r.ead_actual_paise|cr }} | {{ (r.ead_actual_paise / r.ead_schedule_paise)|pct(0) }} |
+{% endfor %}
+
+{% endif %}
+| Variable | PSI | Assessment |
+{% for r in psi %}
+| {{ r.variable }} | {{ "%.3f"|format(r.psi) }} | {{ r.assessment }} |
+{% endfor %}
+
+## 11. Sensitivity of model ECL
+| Change | Effect | Percent |
+{% for r in sensitivity if r.case != "base" %}
+| {{ r.description }} | {{ r.change_paise|scr }} | {{ r.change_pct|pct(1) }} |
+{% endfor %}
+
+## 12. Assumptions register
+| ID | Statement | Rationale | Conservative? | Owner | Verified |
+{% for r in assumptions %}
+| {% for c in r %}{{ c }}{% if not loop.last %} | {% endif %}{% endfor %} |
+{% endfor %}
+
+## 13. Decision records
+| ADR | Title | Status |
+{% for r in decisions %}
+| {% for c in r %}{{ c }}{% if not loop.last %} | {% endif %}{% endfor %} |
+{% endfor %}
+
+{% if unverified %}
+## 14. Unverified regulatory inputs
+{% for u in unverified %}
+- {{ u }}
+{% endfor %}
+{% endif %}
+## Change log
+{% for line in changelog %}
+- {{ line }}
+{% endfor %}
+{% if not changelog %}
+Not available in the packaged build.
+{% endif %}

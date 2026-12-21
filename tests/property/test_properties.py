@@ -83,12 +83,41 @@ def test_ecl_non_negative_and_lifetime_ge_12m(pc: tuple[LoanArrays, np.ndarray])
 @SETTINGS
 @given(portfolio(), st.floats(1.0, 3.0))
 def test_higher_pd_never_lowers_ecl(pc: tuple[LoanArrays, np.ndarray], k: float) -> None:
+    """Holds when loss severity does not rise over time, so collateral is held constant here.
+
+    With falling collateral it is not a theorem: see the test below (ADR 0018).
+    """
     a, cum = pc
+    a = replace(a, cv_decline_annual=np.zeros_like(a.cv_decline_annual))
     up = np.stack([scale_hazards(c, np.full(H, k)) for c in cum.reshape(-1, *cum.shape[2:])])
     up = up.reshape(cum.shape)
     base = final_ecl(compute_ecl(a, cum, H), a, W)
     high = final_ecl(compute_ecl(a, up, H), a, W)
     assert (high >= base - 1e-6).all()
+
+
+def test_earlier_default_can_lower_ecl_when_collateral_falls() -> None:
+    """Collateral covers the loan in month 1 but not in month 2, so a higher PD that moves
+    default into month 1 lowers ECL. Worked by hand: EAD 100 (interest only), CV 110 falling
+    to 55 in month 2 gives severity 0 then 45; marginal PD (.5, .25) -> (.8, .16)."""
+    one = np.ones(1)
+    a = LoanArrays(
+        segment_idx=np.zeros(1, np.int64), bucket=np.zeros(1, np.int64),
+        stage=np.full(1, 2, np.int64), poci=np.zeros(1, bool), remaining=np.full(1, 2, np.int64),
+        outstanding=100.0 * one, accrued=0.0 * one, write_off_amount=0.0 * one,
+        rate_m_contract=0.0 * one, emi=0.0 * one, eir_annual=0.0 * one,
+        lgd_discount_annual=0.0 * one, prepay_annual=0.0 * one, revolving_ead=np.nan * one,
+        lgd_method=np.full(1, LGD_COLLATERAL, np.int64), lgd_scalar=0.0 * one, cv_now=110.0 * one,
+        cv_decline_annual=(1 - 0.5**12) * one, haircut=0.0 * one, recovery_cost_pct=0.0 * one,
+        ttr_months=0.0 * one,
+    )  # fmt: skip
+
+    def ecl(h: float) -> float:
+        cum = (1 - (1 - h) ** np.arange(H + 1))[None, None, None, :].repeat(4, axis=2)
+        return float(final_ecl(compute_ecl(a, cum, H), a, np.ones(1))[0])
+
+    assert abs(ecl(0.5) - 0.25 * 45) < 1e-9
+    assert abs(ecl(0.8) - 0.16 * 45) < 1e-9
 
 
 @SETTINGS

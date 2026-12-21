@@ -428,6 +428,19 @@ def _loan_frame(
         "lgd_method",
         "lgd_source",
         "collateral_value",
+        # inputs needed to recompute the loan's ECL by hand (Excel trace sheet)
+        "interest_rate",
+        "emi",
+        "limit",
+        "ccf",
+        "write_off_amount",
+        "lgd_code",
+        "lgd_scalar",
+        "lgd_discount_rate",
+        "haircut",
+        "recovery_cost_pct",
+        "time_to_recovery_months",
+        "collateral_decline_annual",
     )
     return base.with_columns(
         pl.Series("gross_carrying_amount_paise", gca), *[pl.Series(k, v) for k, v in cols.items()]

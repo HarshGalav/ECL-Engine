@@ -77,6 +77,8 @@ class Manifest(BaseModel):
     environment: Environment
     config_sha256: str
     input_files: dict[str, str] = Field(default_factory=dict)
+    archived_files: dict[str, str] = Field(default_factory=dict)
+    pii_columns_dropped: list[str] = Field(default_factory=list)
     regulatory_files: dict[str, str] = Field(default_factory=dict)
     unverified_regulatory_inputs: list[str] = Field(default_factory=list)
     seeds: dict[str, int] = Field(default_factory=dict)
@@ -86,6 +88,10 @@ class Manifest(BaseModel):
     accepted_exceptions_file: str | None = None
     output_files: dict[str, str] = Field(default_factory=dict)
     outputs_digest: str | None = None
+    prior_run_id: str | None = None
+    prior_outputs_digest: str | None = None
+    explain_files: dict[str, str] = Field(default_factory=dict)
+    report_files: dict[str, str] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
 
 
@@ -128,6 +134,11 @@ def git_info(repo: Path, allow_dirty: bool) -> GitInfo:
             "(recorded in the manifest).\n  " + "\n  ".join(lines[:10])
         )
     return GitInfo(commit=commit, dirty=dirty, allow_dirty=allow_dirty, status_lines=lines[:50])
+
+
+def git_changelog(repo: Path, n: int = 30) -> str:
+    """Last ``n`` commits as 'hash date subject' lines ('' outside a git checkout)."""
+    return _run_git(["log", f"-{n}", "--date=short", "--format=%h %ad %s"], repo) or ""
 
 
 def find_lockfile(start: Path) -> Path | None:

@@ -32,12 +32,15 @@ def sha256_json(obj: Any) -> str:
     return sha256_bytes(canonical_json(obj))
 
 
-def hash_tree(root: Path, exclude: frozenset[str] = frozenset()) -> dict[str, str]:
-    """Map of POSIX relative path -> SHA-256 for every file under ``root``, sorted by path."""
+def hash_tree(root: Path, exclude_dirs: tuple[str, ...] = ()) -> dict[str, str]:
+    """Map of POSIX relative path -> SHA-256 for every file under ``root``, sorted by path.
+
+    Entries whose first path component is in ``exclude_dirs`` are skipped.
+    """
     out: dict[str, str] = {}
     for p in sorted(root.rglob("*")):
         if p.is_file():
             rel = p.relative_to(root).as_posix()
-            if rel not in exclude:
+            if rel.split("/")[0] not in exclude_dirs:
                 out[rel] = sha256_file(p)
     return out

@@ -1,0 +1,6 @@
+{% if unverified %}
+!! UNVERIFIED REGULATORY INPUTS: {{ unverified|length }} regulatory values used here have not been checked against the RBI text. Do not file or publish these results until they are verified.
+{% endif %}
+{% if manifest.git.dirty %}
+!! This run used uncommitted code. It cannot be reproduced from a commit and is not suitable for reporting.
+{% endif %}

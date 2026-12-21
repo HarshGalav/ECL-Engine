@@ -1,0 +1,94 @@
+# Expected credit loss: note to the Board
+{% include "_banner.j2" %}
+{{ cfg.client.name }}. Reporting date {{ cfg.client.reporting_date }}. Framework: {{ framework }}.
+
+## Result
+The final expected credit loss is {{ t.final_ecl_paise|cr }}, or {{ coverage|pct }} of a gross carrying amount of {{ t.gross_carrying_amount_paise|cr }}. It is made up of {{ t.model_ecl_paise|cr }} from the models{% if t.floor_topup_paise %}, {{ t.floor_topup_paise|cr }} to reach prudential floors{% endif %} and {{ t.overlays_paise|cr }} of management overlays.
+
+| Stage | Meaning | Loans | Gross carrying amount | ECL | Coverage |
+{% for r in by_stage %}
+| Stage {{ r.stage }} | {{ stage_text[r.stage] }} | {{ "{:,}".format(r.loans) }} | {{ r.gross_carrying_amount_paise|cr }} | {{ r.final_ecl_paise|cr }} | {{ r.coverage|pct }} |
+{% endfor %}
+
+{% if t.iracp_paise is defined %}
+RBI's IRACP norms would require {{ t.iracp_paise|cr }}. {% if t.impairment_reserve_paise %}The ECL is lower, so {{ t.impairment_reserve_paise|cr }} must be moved from profit after tax to an impairment reserve.{% else %}The ECL is at least that amount, so no impairment reserve is needed.{% endif %}
+
+
+{% endif %}
+## What changed since the last reporting date
+{% if waterfall %}
+| Reason | Amount |
+{% for r in waterfall %}
+{% if r.amount_paise or loop.first or loop.last %}
+| {{ r.step }} | {% if loop.first or loop.last %}{{ r.amount_paise|cr }}{% else %}{{ r.amount_paise|scr }}{% endif %} |
+{% endif %}
+{% endfor %}
+{% else %}
+Not available: no prior run was given for this calculation.
+{% endif %}
+
+## Key judgements
+- Default: a loan is in default when it is {{ default_text }} past due, when it is classified as a non-performing asset, or when it meets the other default conditions in the methodology.
+- Significant increase in credit risk: a loan moves to Stage 2 when it is {{ stage2_text }} past due, or earlier if it is restructured, on the watchlist, or shows a marked fall in credit quality.
+- Economic scenarios: {% for k, w in scenarios.items() %}{{ k }} {{ w|pct(0) }}{% if not loop.last %}, {% endif %}{% endfor %}.
+- Loss given default: {% for r in lgd %}{{ r.segment }} by {{ r.method }}{% if r.method != "collateral" %} at {{ r.lgd_scalar|pct(1) }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}.
+{% for m in merges %}
+- Segment {{ m.segment }} had too few defaults to model alone and uses the {{ m.merged_into }} model.
+{% endfor %}
+
+## Management overlays
+{% if overlays %}
+| Overlay | Segment | Amount | Rationale | Approved by | Approved on |
+{% for o in overlays %}
+| {{ o.name }} | {{ o.segment or "all" }} | {{ o.amount_paise|cr }} | {{ o.rationale }} | {{ o.approved_by }} | {{ o.approved_on }} |
+{% endfor %}
+{% else %}
+None.
+{% endif %}
+
+## How sensitive the result is
+Each row changes one input and recomputes the model ECL of {{ t.model_ecl_paise|cr }}.
+| Change | Effect on ECL | Percent |
+{% for r in sensitivity if r.case != "base" %}
+| {{ r.description }} | {{ r.change_paise|scr }} | {{ r.change_pct|pct(1) }} |
+{% endfor %}
+
+## Points to be aware of
+{% if unverified %}
+- {{ unverified|length }} regulatory rates and floors are unverified. The workings list each one.
+{% endif %}
+{% if validation.predicted_defaults is defined %}
+- Model check: of {{ "{:,}".format(validation.loans_observed) }} loans performing a year ago, the long-run default model predicts {{ "{:,.0f}".format(validation.predicted_defaults) }} defaults and {{ "{:,}".format(validation.defaults_observed) }} occurred. This check uses data the model has already seen.
+{% endif %}
+{% if backtest_total %}
+- Loss check: the 12-month ECL estimated with data up to {{ backtest_total.date }} was {{ backtest_total.ecl|cr }}. Losses on loans that then defaulted are {{ backtest_total.loss|cr }} on the same discounted basis.{% if backtest_total.ead_ratio %} Those loans owed {{ backtest_total.ead_ratio|pct(0) }} of the exposure the model had projected.{% endif %}
+
+{% endif %}
+{% for w in macro_warnings %}
+- Macro model: {{ w }}
+{% endfor %}
+{% if exceptions %}
+- Data quality: {{ exceptions|length }} exception type(s) were raised, {{ blocking }} of them blocking errors accepted by sign-off. Details are in the workings.
+{% else %}
+- Data quality: no exceptions were raised.
+{% endif %}
+
+## Items for approval
+- The final ECL of {{ t.final_ecl_paise|cr }} at {{ cfg.client.reporting_date }}.
+- The scenario weights and the staging thresholds listed above.
+{% if overlays %}
+- The management overlays of {{ t.overlays_paise|cr }}, including when they will be reviewed or released.
+{% endif %}
+{% if unverified %}
+- A named owner and date for verifying the regulatory inputs.
+{% endif %}
+{% if commentary %}
+
+## Draft commentary: review required
+!! Written by a language model from the figures in this note. A person must review it before use.
+{% for p in commentary %}
+{{ p }}
+{% endfor %}
+{% endif %}
+
+Run {{ manifest.run_id }}, outputs digest {{ manifest.outputs_digest }}.

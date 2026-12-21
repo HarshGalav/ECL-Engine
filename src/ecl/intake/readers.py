@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -107,3 +108,24 @@ def _numeric_macro(df: pl.DataFrame) -> pl.DataFrame:
     return df.with_columns(
         pl.col(c).cast(pl.Float64, strict=True) for c in df.columns if c not in keep_text
     )
+
+
+def archive_input(path: Path, cfg: ClientConfig, dest_dir: Path) -> Path:
+    """Copy an input file into the run archive without personal data.
+
+    A CSV or Parquet file with no PII-looking column is copied byte for byte. Otherwise
+    (and always for XLSX, whose other sheets are never inspected) the parsed table minus the
+    PII columns is written as ``<stem>.parquet``; the run is reproducible from it because
+    the engine never reads the dropped columns.
+    """
+    raw = read_table(path)
+    mapped = {c: cfg.column_mapping.get(c, c) for c in raw.columns}
+    flagged = {
+        d.column for d in pii_decisions(list(mapped.values()), cfg.pii.allow_columns) if d.dropped
+    }
+    drop = [c for c, m in mapped.items() if m in flagged]
+    if not drop and path.suffix.lower() != ".xlsx":
+        return Path(shutil.copy2(path, dest_dir / path.name))
+    dest = dest_dir / f"{path.stem}.parquet"
+    raw.drop(drop).write_parquet(dest, compression="zstd", statistics=False)
+    return dest

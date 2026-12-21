@@ -1,0 +1,34 @@
+# Expected credit loss: {{ cfg.client.name }}
+{% include "_banner.j2" %}
+Reporting date {{ cfg.client.reporting_date }}. {{ framework }}. Run {{ manifest.run_id }}.
+
+| | Amount | Share of gross carrying amount |
+| Final ECL | {{ t.final_ecl_paise|cr }} | {{ coverage|pct }} |
+| of which model ECL | {{ t.model_ecl_paise|cr }} | |
+{% if t.floor_topup_paise %}
+| of which prudential floor top-up | {{ t.floor_topup_paise|cr }} | |
+{% endif %}
+| of which management overlays | {{ t.overlays_paise|cr }} | |
+| Gross carrying amount | {{ t.gross_carrying_amount_paise|cr }} | |
+{% if t.iracp_paise is defined %}
+| IRACP provision (comparison) | {{ t.iracp_paise|cr }} | |
+| Impairment reserve required | {{ t.impairment_reserve_paise|cr }} | |
+{% endif %}
+
+{% if opening is not none %}
+Final ECL changed by {{ (t.final_ecl_paise - opening)|scr }} from {{ opening|cr }} at the prior reporting date.
+{% else %}
+Change from last quarter: not available, because no prior run was given.
+{% endif %}
+
+## By stage (before overlays)
+| Stage | Loans | Gross carrying amount | ECL | Coverage |
+{% for r in by_stage %}
+| Stage {{ r.stage }} | {{ "{:,}".format(r.loans) }} | {{ r.gross_carrying_amount_paise|cr }} | {{ r.final_ecl_paise|cr }} | {{ r.coverage|pct }} |
+{% endfor %}
+
+## By product (before overlays)
+| Product | Loans | Gross carrying amount | ECL | Coverage |
+{% for r in by_product %}
+| {{ r.product }} | {{ "{:,}".format(r.loans) }} | {{ r.gross_carrying_amount_paise|cr }} | {{ r.final_ecl_paise|cr }} | {{ r.coverage|pct }} |
+{% endfor %}

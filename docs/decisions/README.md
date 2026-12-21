@@ -17,3 +17,6 @@
 | [0013](0013-money-in-paise.md) | Money stored as integer paise | accepted |
 | [0014](0014-movement-waterfall.md) | Movement waterfall: sequential counterfactual attribution | accepted |
 | [0015](0015-regulatory-layer.md) | IRACP comparison, prudential floors and overlays | accepted |
+| [0016](0016-report-pack.md) | Report pack is built only from the run folder and is byte-reproducible | accepted |
+| [0017](0017-verify-signoff-and-archive.md) | Self-contained run archive, verification and sign-off rules | accepted |
+| [0018](0018-validation-and-backtest.md) | Validation tests and the out-of-time backtest | accepted |

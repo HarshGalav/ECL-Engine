@@ -16,6 +16,7 @@ import polars as pl
 from ecl.audit.hashing import canonical_json
 from ecl.engine import EngineResult
 from ecl.validate.checks import DQException, exceptions_frame
+from ecl.validate.model_validation import validate_model
 
 FLOAT_PRECISION = 10
 
@@ -165,6 +166,14 @@ def write_outputs(
         _csv(reg.floors, out / "regulatory_floors.csv")
     if reg.iracp_by_class is not None:
         _csv(reg.iracp_by_class, out / "iracp_comparison.csv")
+    val = validate_model(res)
+    vdir = out / "validation"
+    vdir.mkdir(exist_ok=True)
+    for name in ("calibration_segment", "calibration_bucket", "staging_quality", "psi"):
+        df = getattr(val, name)
+        if df.height:
+            _csv(df, vdir / f"{name}.csv")
+    (vdir / "summary.json").write_bytes(canonical_json(val.summary) + b"\n")
     state = out / "model_state"
     state.mkdir(exist_ok=True)
     model_state_curves(res).write_parquet(state / "pd_curves_full.parquet", statistics=False)

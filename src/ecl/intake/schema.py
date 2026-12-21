@@ -3,7 +3,7 @@
 Each contract lists field -> (Polars dtype, required, default for optional fields).
 ``conform`` adds missing optional columns with their defaults, casts types and raises a
 :class:`DataContractError` naming every missing required field and failed cast.
-Row-level rules (ranges, enums) are checked by Pandera in :mod:`ecl.intake.pandera_schemas`.
+Row-level rules (ranges, enums, cross-field checks) are in :mod:`ecl.validate.checks`.
 """
 
 from __future__ import annotations

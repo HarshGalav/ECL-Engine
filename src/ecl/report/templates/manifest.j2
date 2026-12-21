@@ -1,0 +1,44 @@
+# Audit manifest
+{% include "_banner.j2" %}
+| Item | Value |
+| Run ID | {{ manifest.run_id }} |
+| Client | {{ manifest.client_name }} |
+| Framework | {{ manifest.framework }} |
+| Reporting date | {{ manifest.reporting_date }} |
+| Operator | {{ manifest.operator }} |
+| Reviewer | {{ manifest.reviewer or "NOT SIGNED OFF" }} |
+| Signed off (UTC) | {{ manifest.signed_off_at_utc or "-" }} |
+| Started | {{ manifest.started_at_utc }} / {{ manifest.started_at_ist }} |
+| Finished | {{ manifest.finished_at_utc }} / {{ manifest.finished_at_ist }} |
+| Code commit | {{ manifest.git.commit or "packaged build" }} |
+| Uncommitted code | {{ "yes" if manifest.git.dirty else "no" }} |
+| Python | {{ manifest.environment.python }} on {{ manifest.environment.platform }} |
+| Lockfile SHA-256 | {{ manifest.environment.lockfile_sha256 or "-" }} |
+| Config SHA-256 | {{ manifest.config_sha256 }} |
+| Parameters SHA-256 | {{ manifest.parameters_sha256 }} |
+| Outputs digest | {{ manifest.outputs_digest }} |
+| Prior run | {{ manifest.prior_run_id or "none" }} |
+| Personal-data columns dropped | {{ manifest.pii_columns_dropped|join(", ") or "none" }} |
+
+{% for title, items in tables %}
+{% if items %}
+## {{ title }}
+| Name | Value |
+{% for k, v in items.items() %}
+| {{ k }} | {{ v }} |
+{% endfor %}
+
+{% endif %}
+{% endfor %}
+{% if manifest.notes %}
+## Notes
+{% for n in manifest.notes %}
+- {{ n }}
+{% endfor %}
+{% endif %}
+{% if unverified %}
+## Unverified regulatory inputs
+{% for u in unverified %}
+- {{ u }}
+{% endfor %}
+{% endif %}

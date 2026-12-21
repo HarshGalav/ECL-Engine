@@ -2,7 +2,7 @@
 
 Read by the methodology-document generator: keep the table format (one row per assumption,
 `|`-separated, no `|` inside cells). `Conservative?` is `conservative` (pushes ECL up or makes
-a check stricter) or `neutral`. `Verified` is `yes` only after a named owner has checked it.
+a check stricter), `neutral`, or `not conservative` (known to push ECL down). `Verified` is `yes` only after a named owner has checked it.
 
 | ID | Statement | Rationale | Conservative? | Owner | Verified |
 | --- | --- | --- | --- | --- | --- |
@@ -18,5 +18,5 @@ a check stricter) or `neutral`. `Verified` is `yes` only after a named owner has
 | A-010 | Collateral value falls at a configured annual rate by type (template vehicle 15%) and recovery takes a fixed time by type | No collateral-specific recovery history in the template | conservative | Model developer | no |
 | A-011 | Macro effect is common to all segments (portfolio-level GLM) and reverts to TTC after 12 quarters plus 8 quarters glide (ADR 0011) | Short history | neutral | Model developer | no |
 | A-012 | Workout LGD uses only defaults with a complete 24-month window; segment LGD is default-weighted | EBA/GL/2017/16 §150 | neutral | Model developer | no |
-| A-013 | Default in month t occurs before that month's instalment, so EAD(t) = balance at start of month + accrued interest | Common simplification; slightly conservative | conservative | Model developer | no |
+| A-013 | Default in month t occurs before that month's instalment, so EAD(t) = scheduled balance at start of month + accrued interest | Simplification. A loan reaching 91 DPD has already missed 3 to 4 instalments, so its true exposure is higher than scheduled: the backtest measures this (ead_actual vs ead_schedule). Changing it alters the reported number and needs product-owner approval | not conservative | Product owner | no |
 | A-014 | Loans past contractual maturity but not closed have one month of remaining life | Avoids zero-life loans | neutral | Model developer | no |

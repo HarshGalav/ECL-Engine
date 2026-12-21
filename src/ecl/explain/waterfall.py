@@ -197,11 +197,17 @@ def movement_waterfall(
         "loan_id",
         pl.col("stage").alias("prior_stage"),
         pl.col("model_ecl_paise").alias("prior_model"),
+        pl.col("gross_carrying_amount_paise").alias("prior_gca"),
     )
-    c = res.loans.select("loan_id", "stage", pl.col("model_ecl_paise").alias("current_model"))
+    c = res.loans.select(
+        "loan_id",
+        "stage",
+        pl.col("model_ecl_paise").alias("current_model"),
+        pl.col("gross_carrying_amount_paise").alias("current_gca"),
+    )
     wo_ids = _written_off_since(res, month_index(prior_rd))
     j = p.join(c, on="loan_id", how="full", coalesce=True).with_columns(
-        pl.col("prior_model").fill_null(0), pl.col("current_model").fill_null(0)
+        pl.col("prior_model", "current_model", "prior_gca", "current_gca").fill_null(0)
     )
     category = (
         pl.when(pl.col("loan_id").is_in(list(wo_ids)) & pl.col("prior_stage").is_not_null())

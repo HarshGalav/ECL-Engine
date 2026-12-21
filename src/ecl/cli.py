@@ -141,6 +141,85 @@ def run(
             typer.echo(f"  {label:<22} INR {t[key] / 100:>18,.2f}")
 
 
+RunOpt = Annotated[str, typer.Option("--run", help="Run id (or path of the run folder)")]
+RunsDirOpt = Annotated[Path, typer.Option(help="Where run folders are kept")]
+
+
+@app.command()
+def report(run: RunOpt, runs_dir: RunsDirOpt = Path("runs")) -> None:
+    """Write the report pack (Excel, Word, PDF) for a finished run."""
+    from ecl.report.build import report_run
+
+    try:
+        dest = report_run(_run_path(runs_dir, run))
+    except EclError as exc:
+        _fail(exc)
+    typer.echo(f"Report pack written to {dest}")
+    for f in sorted(dest.iterdir()):
+        typer.echo(f"  {f.name}")
+
+
+@app.command()
+def explain(
+    run: RunOpt,
+    prior_run: Annotated[str, typer.Option(help="Prior run id (or folder)")],
+    runs_dir: RunsDirOpt = Path("runs"),
+) -> None:
+    """Add the movement waterfall against a prior run to a finished run."""
+    import polars as pl
+
+    from ecl.run import explain_run
+
+    try:
+        out = explain_run(_run_path(runs_dir, run), _run_path(runs_dir, prior_run))
+    except EclError as exc:
+        _fail(exc)
+    for step, paise, _ in pl.read_csv(out / "waterfall.csv").iter_rows():
+        typer.echo(f"  {step:<44} INR {paise / 100:>18,.2f}")
+
+
+@app.command()
+def verify(run: RunOpt, runs_dir: RunsDirOpt = Path("runs")) -> None:
+    """Re-run from the archived inputs and check that every output hash is identical."""
+    from ecl.audit.verify import verify_run
+
+    try:
+        rep = verify_run(_run_path(runs_dir, run))
+    except EclError as exc:
+        _fail(exc)
+    for w in rep.warnings:
+        typer.secho(f"WARNING: {w}", fg=typer.colors.YELLOW)
+    for title, items in (
+        ("Files changed since the run", rep.changed_files),
+        ("Outputs that did not reproduce", rep.differing_outputs),
+        ("Report files that did not reproduce", rep.differing_report_files),
+    ):
+        if items:
+            typer.secho(f"{title}:", fg=typer.colors.RED)
+            for i in items:
+                typer.echo(f"  {i}")
+    if not rep.ok:
+        typer.secho("VERIFICATION FAILED", fg=typer.colors.RED)
+        raise typer.Exit(code=1)
+    typer.secho("VERIFIED: all hashes are identical", fg=typer.colors.GREEN)
+
+
+@app.command()
+def signoff(
+    run: RunOpt,
+    reviewer: Annotated[str, typer.Option(help="Full name of the reviewer")],
+    runs_dir: RunsDirOpt = Path("runs"),
+) -> None:
+    """Record the reviewer's sign-off in the manifest."""
+    from ecl.audit.verify import sign_off
+
+    try:
+        when = sign_off(_run_path(runs_dir, run), reviewer)
+    except EclError as exc:
+        _fail(exc)
+    typer.echo(f"Signed off by {reviewer} at {when} (UTC)")
+
+
 def _run_path(runs_dir: Path, run: str) -> Path:
     p = Path(run)
     if p.is_dir():
