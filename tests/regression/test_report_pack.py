@@ -221,3 +221,17 @@ def test_trace_sheet_recomputes_loans(pack: Path, tmp_path: Path) -> None:
         ecl, diff = _trace(pack / "report" / "ecl_workings.xlsx", r["loan_id"], tmp_path)
         assert ecl == pytest.approx(r["model_ecl_paise"] / 100, abs=0.011), r["loan_id"]
         assert abs(diff) <= 0.011, r["loan_id"]
+
+
+def test_review_command_starts_local_and_quiet(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The server must bind to this computer only, send no usage data and not wait on a prompt."""
+    pytest.importorskip("streamlit")
+    import subprocess
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **_: seen.append(cmd))
+    assert CliRunner().invoke(app, ["review", "--runs-dir", "x"]).exit_code == 0
+    flags = dict(zip(seen[0][::1], seen[0][1:], strict=False))
+    assert flags["--server.address"] == "127.0.0.1"
+    assert flags["--browser.gatherUsageStats"] == "false"
+    assert flags["--server.showEmailPrompt"] == "false"

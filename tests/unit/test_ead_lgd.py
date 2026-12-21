@@ -104,7 +104,8 @@ def test_workout_lgd_does_not_depend_on_recovery_row_order() -> None:
             "loan_id": ["a"] * n,
             "default_date": [date(2024, 2, 29)] * n,
             "cashflow_date": [date(2024, 3 + i % 9, 1 + i % 28) for i in range(n)],
-            "amount": [0.1 + i * 0.7 for i in range(n)],
+            # amounts from paise to crores: these sums are the most order-sensitive
+            "amount": [10.0 ** (-2 + (i * 7) % 10) * (1 + i / 7) for i in range(n)],
             "source": ["borrower"] * n,
             "collection_cost": [0.01 * i for i in range(n)],
         }

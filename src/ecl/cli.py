@@ -309,7 +309,7 @@ def review(
     subprocess.run(
         [sys.executable, "-m", "streamlit", "run", str(script), "--server.address", "127.0.0.1",
          "--server.port", str(port), "--browser.gatherUsageStats", "false",
-         "--", str(runs_dir)],
+         "--server.showEmailPrompt", "false", "--", str(runs_dir)],
         check=False,
     )  # fmt: skip
 

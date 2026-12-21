@@ -38,7 +38,7 @@ a = Analysis(
     pathex=[str(ROOT / "src")],
     datas=datas,
     hiddenimports=collect_submodules("ecl"),
-    excludes=["anthropic", "numba", "shap", "sklearn", "formulas", "hypothesis", "matplotlib", "mypy", "pytest", "streamlit", "tkinter"],
+    excludes=["anthropic", "numba", "shap", "sklearn", "formulas", "hypothesis", "matplotlib", "mypy", "pyarrow", "pytest", "streamlit", "tkinter"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, exclude_binaries=True, name="ecl", console=True)
