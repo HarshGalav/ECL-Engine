@@ -93,7 +93,8 @@ class EclResult:
     horizon_months: I64
 
 
-def _lgd_matrix(a: LoanArrays, ead: F64, lgd_floor: float) -> F64:
+def _lgd_matrix(a: LoanArrays, ead: F64, lgd_floor: float, lgd_mult: float = 1.0) -> F64:
+    """LGD(t) per loan; ``lgd_mult`` scales LGD for sensitivity analysis (capped at 1)."""
     h = ead.shape[1]
     out = np.repeat(a.lgd_scalar[:, None], h, axis=1)
     coll = a.lgd_method == LGD_COLLATERAL
@@ -109,10 +110,10 @@ def _lgd_matrix(a: LoanArrays, ead: F64, lgd_floor: float) -> F64:
             h,
         )
         out[coll] = collateral_lgd(ead[coll], nrv, lgd_floor)
-    return out
+    return np.minimum(out * lgd_mult, 1.0) if lgd_mult != 1.0 else out
 
 
-def _chunk(a: LoanArrays, cum: F64, max_h: int, lgd_floor: float) -> EclResult:
+def _chunk(a: LoanArrays, cum: F64, max_h: int, lgd_floor: float, lgd_mult: float) -> EclResult:
     """cum: (S, segments, K-1, H_max+1) cumulative PD curves by scenario."""
     n = a.stage.size
     life = np.minimum(a.remaining, max_h)
@@ -121,7 +122,7 @@ def _chunk(a: LoanArrays, cum: F64, max_h: int, lgd_floor: float) -> EclResult:
     ead = ead_schedule(a.outstanding, a.rate_m_contract, a.emi, life, a.accrued, h, a.revolving_ead)
     sp = prepayment_survival(a.prepay_annual, h)
     df = discount_factors(a.eir_annual, h)
-    lgd = _lgd_matrix(a, ead, lgd_floor)
+    lgd = _lgd_matrix(a, ead, lgd_floor, lgd_mult)
     k1 = cum.shape[2]
     b = np.minimum(a.bucket, k1 - 1)
     m12 = np.minimum(life, 12)
@@ -135,24 +136,23 @@ def _chunk(a: LoanArrays, cum: F64, max_h: int, lgd_floor: float) -> EclResult:
         pd12[i] = c[np.arange(n), m12]
         pdl[i] = c[np.arange(n), life]
     ead_now = np.maximum(a.outstanding + a.accrued - a.write_off_amount, 0.0)
-    lgd_now = _lgd_matrix(a, ead_now[:, None], lgd_floor)[:, 0]
+    lgd_now = _lgd_matrix(a, ead_now[:, None], lgd_floor, lgd_mult)[:, 0]
     s3 = np.where(a.stage == 3, ead_now * lgd_now, 0.0)
     return EclResult(e12, elife, s3, pd12, pdl, lgd[:, 0], ead[:, 0], ead_now, life)
 
 
-def compute_ecl(a: LoanArrays, cum: F64, max_h: int, lgd_floor: float = 0.0) -> EclResult:
+def compute_ecl(
+    a: LoanArrays, cum: F64, max_h: int, lgd_floor: float = 0.0, lgd_mult: float = 1.0
+) -> EclResult:
     """Vectorised ECL in chunks of ``CHUNK`` loans (bounded memory); order preserved."""
     n = a.stage.size
+    starts = range(0, n, CHUNK) if n else [0]
     parts = [
-        _chunk(a.take(np.arange(i, min(i + CHUNK, n))), cum, max_h, lgd_floor)
-        for i in range(0, n, CHUNK)
-    ] or [_chunk(a, cum, max_h, lgd_floor)]
-    return EclResult(
-        *[
-            np.concatenate([getattr(p, f) for p in parts], axis=-1)
-            for f in EclResult.__dataclass_fields__
-        ]
-    )
+        _chunk(a.take(np.arange(i, min(i + CHUNK, n))), cum, max_h, lgd_floor, lgd_mult)
+        for i in starts
+    ]
+    fields = EclResult.__dataclass_fields__
+    return EclResult(*[np.concatenate([getattr(p, f) for p in parts], axis=-1) for f in fields])
 
 
 def weighted(by_scenario: F64, weights: F64) -> F64:

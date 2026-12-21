@@ -14,8 +14,12 @@
     ]
   },
   "totals": {
+    "final_ecl_paise": 2345941207,
+    "floor_topup_paise": 0,
     "gross_carrying_amount_paise": 114350661613,
-    "loans": 2834,
-    "model_ecl_paise": 2095941207
+    "impairment_reserve_paise": 0,
+    "iracp_paise": 1239460709,
+    "model_ecl_paise": 2095941207,
+    "overlays_paise": 250000000
   }
 }

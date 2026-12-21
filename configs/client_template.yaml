@@ -127,6 +127,9 @@ reconciliation:
   npa_return_total_inr: null
   tolerance_inr: "1000"
 
+sensitivity:
+  stage2_dpd_thresholds: [0, 60]    # alternative Stage 2 thresholds (loans re-staged)
+
 llm:
   enabled: false
   provider: "ollama"

@@ -162,8 +162,8 @@ def check_dates(t: pl.DataFrame, reporting_date: date) -> list[DQException]:
         )
     out += _exc(
         "DQ013",
-        "error",
-        "Snapshot after the reporting date",
+        "warning",
+        "Snapshots after the reporting date (ignored by the run)",
         t.filter(pl.col("snapshot_date") > reporting_date),
     )
     return out
@@ -244,8 +244,9 @@ def check_reconciliation(cur: pl.DataFrame, cfg: ClientConfig) -> list[DQExcepti
 
 
 def run_checks(inputs: Inputs, cfg: ClientConfig) -> list[DQException]:
-    t = inputs.loan_tape
     rd = cfg.client.reporting_date
+    later = inputs.loan_tape.filter(pl.col("snapshot_date") > rd)
+    t = inputs.loan_tape.filter(pl.col("snapshot_date") <= rd)  # what the run uses
     cur = t.filter(pl.col("snapshot_date") == rd)
     checks: list[Callable[[], list[DQException]]] = [
         lambda: check_duplicates(t),
@@ -253,7 +254,7 @@ def run_checks(inputs: Inputs, cfg: ClientConfig) -> list[DQException]:
         lambda: check_dpd_vs_class(t, cfg),
         lambda: check_amounts(t),
         lambda: check_dpd_jumps(t),
-        lambda: check_dates(t, rd),
+        lambda: check_dates(pl.concat([t, later]), rd),
         lambda: check_reporting_snapshot(cur, inputs.recoveries, t),
         lambda: check_scenarios(inputs.macro_scenarios),
         lambda: check_reconciliation(cur, cfg),

@@ -285,6 +285,13 @@ class RegulatoryRefs(StrictModel):
         description="Client policy PD floor (annual). The regulatory floor, if any, also applies.",
     )
 
+    iracp_apply_collateral_haircut: bool = Field(
+        default=True,
+        description=(
+            "Reduce collateral value by the LGD haircut when splitting doubtful assets into "
+            "secured and unsecured portions (conservative). TODO(verify) against the RBI text."
+        ),
+    )
     bank_floor_product_map: dict[str, str] = Field(
         default_factory=dict,
         description="Client product -> product category of the RBI bank floors table",
@@ -310,6 +317,13 @@ class PiiConfig(StrictModel):
     )
 
 
+class SensitivityConfig(StrictModel):
+    stage2_dpd_thresholds: list[int] = Field(
+        default_factory=lambda: [0, 60],
+        description="Alternative Stage 2 DPD thresholds to test (loans re-staged)",
+    )
+
+
 class ClientConfig(StrictModel):
     client: ClientSection
     column_mapping: dict[str, str] = Field(default_factory=dict)
@@ -324,6 +338,7 @@ class ClientConfig(StrictModel):
     overlays: list[Overlay] = Field(default_factory=list)
     regulatory: RegulatoryRefs = RegulatoryRefs()
     reconciliation: Reconciliation = Reconciliation()
+    sensitivity: SensitivityConfig = SensitivityConfig()
     llm: LlmConfig = LlmConfig()
     seed: int = 20261231
 
@@ -370,6 +385,14 @@ class ClientConfig(StrictModel):
         bad_overlays = sorted({o.segment for o in self.overlays} - segs - {"portfolio"})
         if bad_overlays:
             raise ValueError(f"overlays name unknown segments: {bad_overlays}")
+        bad_t = [t for t in self.sensitivity.stage2_dpd_thresholds if t >= dd.first_default_dpd - 1]
+        if bad_t:
+            raise ValueError(f"sensitivity.stage2_dpd_thresholds must be below default: {bad_t}")
+        fw = self.client.framework
+        if fw == "ind_as_nbfc" and not self.regulatory.iracp_file:
+            raise ValueError("regulatory.iracp_file is required for framework 'ind_as_nbfc'")
+        if fw == "rbi_bank" and not self.regulatory.bank_floors_file:
+            raise ValueError("regulatory.bank_floors_file is required for framework 'rbi_bank'")
         if self.macro.model == "vasicek_z" and not self.macro.vasicek_z_by_scenario:
             raise ValueError("macro.vasicek_z_by_scenario is required when model is 'vasicek_z'")
         return self

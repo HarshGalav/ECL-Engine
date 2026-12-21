@@ -52,6 +52,8 @@ def test_run_folder_contents(two_runs: list[Path]) -> None:
     assert set(m.input_files) == {"loan_tape", "recoveries", "macro_history", "macro_scenarios"}
     assert (r / "inputs" / "loan_tape.parquet").is_file()
     assert (r / "config" / "regulatory" / "iracp_nbfc.yaml").is_file()
+    assert (r / "config" / "client.yaml").is_file()
+    assert (r / "config" / "original" / "client_template.yaml").is_file()
     assert m.unverified_regulatory_inputs, "unverified regulatory values must be listed"
     assert m.git.allow_dirty is True
     loans = pl.read_parquet(r / "outputs" / "loans.parquet")

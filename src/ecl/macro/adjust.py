@@ -47,6 +47,8 @@ class ScenarioCurves:
     floored: dict[str, list[str]] = field(default_factory=dict)
     macro_fit: MacroFit | None = None
     multipliers: dict[str, F64] = field(default_factory=dict)  # monthly hazard multipliers
+    ttc: F64 | None = None  # (G, K-1, H+1) through-the-cycle curves before adjustment
+    pd_floor: float = 0.0  # effective annual PD floor applied to every scenario
 
     def weighted_cum(self) -> F64:
         return np.asarray(np.tensordot(self.weights, self.cum, axes=1))
@@ -151,4 +153,4 @@ def scenario_curves(
         floored[s] = [f"{segments[g]}:bucket{b}" for g, b in zip(*np.nonzero(mask), strict=True)]
         if floored[s]:
             log.info("pd.floor_applied", scenario=s, floor=floor, rows=floored[s])
-    return ScenarioCurves(names, weights, segments, curves, floored, fit, mults)
+    return ScenarioCurves(names, weights, segments, curves, floored, fit, mults, ttc, floor)

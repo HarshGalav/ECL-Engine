@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from ecl.errors import EclError
+from ecl.errors import EclError, ReproducibilityError
 from ecl.logging import configure_logging, get_logger
 
 app = typer.Typer(
@@ -106,19 +106,49 @@ def run(
     allow_dirty: Annotated[
         bool, typer.Option(help="Run on uncommitted code (recorded in the manifest)")
     ] = False,
+    prior_run: Annotated[
+        str | None, typer.Option(help="Prior run id (or folder) for the movement waterfall")
+    ] = None,
 ) -> None:
     """Compute ECL for the reporting date and write a run folder with a manifest."""
     from ecl.run import execute_run
 
     try:
+        prior = _run_path(runs_dir, prior_run) if prior_run else None
         run_dir, result = execute_run(
-            config, inputs, runs_dir, accept_file=accept_exceptions, allow_dirty=allow_dirty
+            config,
+            inputs,
+            runs_dir,
+            accept_file=accept_exceptions,
+            allow_dirty=allow_dirty,
+            prior_run=prior,
         )
     except EclError as exc:
         _fail(exc)
-    total = int(result.loans["model_ecl_paise"].sum()) / 100
+    t = result.regulatory.totals
     typer.echo(f"Run written to {run_dir}")
-    typer.echo(f"Model ECL: INR {total:,.2f} on {result.loans.height:,} loans")
+    typer.echo(f"Loans: {result.loans.height:,}")
+    for key in (
+        "model_ecl_paise",
+        "floor_topup_paise",
+        "overlays_paise",
+        "final_ecl_paise",
+        "iracp_paise",
+        "impairment_reserve_paise",
+    ):
+        if key in t:
+            label = key.removesuffix("_paise").replace("_", " ").capitalize()
+            typer.echo(f"  {label:<22} INR {t[key] / 100:>18,.2f}")
+
+
+def _run_path(runs_dir: Path, run: str) -> Path:
+    p = Path(run)
+    if p.is_dir():
+        return p
+    cand = runs_dir / run
+    if not cand.is_dir():
+        raise ReproducibilityError(f"Run '{run}' not found under {runs_dir}")
+    return cand
 
 
 if __name__ == "__main__":  # pragma: no cover

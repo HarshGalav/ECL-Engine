@@ -164,3 +164,62 @@ def test_every_loan_exactly_one_stage(template_cfg: ClientConfig, paths: list[li
     cur_default = {f"L{i}" for i, p in enumerate(paths) if p[-1] > 90}
     s3 = set(out.filter(pl.col("stage") == 3)["loan_id"].to_list())
     assert cur_default <= s3
+
+
+@SETTINGS
+@given(
+    st.lists(
+        st.tuples(
+            st.sampled_from(["new", "continuing", "derecognised", "write-off"]),
+            st.integers(1, 3),
+            st.integers(1, 3),
+            st.lists(st.integers(0, 10**9), min_size=5, max_size=5),
+        ),
+        min_size=1,
+        max_size=30,
+    ),
+    st.integers(0, 10**8),
+    st.integers(0, 10**8),
+)
+def test_waterfall_reconciles_exactly(
+    loans: list[tuple[str, int, int, list[int]]], ov0: int, ov1: int
+) -> None:
+    from ecl.explain.waterfall import _steps
+
+    rows = []
+    for i, (cat, ps, cs, (pm_raw, la, lb, lc, cm_raw)) in enumerate(loans):
+        pm = 0 if cat == "new" else pm_raw
+        cm = 0 if cat == "derecognised" else cm_raw
+        cont = cat == "continuing"
+        rows.append(
+            {
+                "loan_id": str(i),
+                "category": cat,
+                "prior_stage": None if cat == "new" else ps,
+                "stage": None if cat == "derecognised" else cs,
+                "prior_model": pm,
+                "current_model": cm,
+                "write_offs": cm - pm if cat == "write-off" else 0,
+                "derecognition": -pm if cat == "derecognised" else 0,
+                "new_originations": cm if cat == "new" else 0,
+                "exposure_and_ageing": la - pm if cont else 0,
+                # stage effect only exists when the stage changed
+                "stage_transfer": (lb - la) if cont and ps != cs else 0,
+                "parameter_changes": (lc - (lb if ps != cs else la)) if cont else 0,
+                "macro_scenario_changes": cm - lc if cont else 0,
+            }
+        )
+    df = pl.DataFrame(rows)
+    prior = {
+        "final_ecl_paise": int(df["prior_model"].sum()) + ov0,
+        "overlays_paise": ov0,
+        "floor_topup_paise": 0,
+    }
+    cur = {
+        "final_ecl_paise": int(df["current_model"].sum()) + ov1,
+        "overlays_paise": ov1,
+        "floor_topup_paise": 0,
+    }
+    steps = _steps(df, prior, cur)
+    amounts = steps["amount_paise"].to_list()
+    assert sum(amounts[:-1]) == amounts[-1] == cur["final_ecl_paise"]

@@ -8,7 +8,6 @@ waterfall.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 
 import numpy as np
 import polars as pl
@@ -24,8 +23,9 @@ from ecl.compute.ecl import (
     to_paise,
     weighted,
 )
+from ecl.compute.regulatory import bank_floors, impairment_reserve, iracp_provision, overlays_frame
 from ecl.config.models import ClientConfig
-from ecl.config.regulatory import BankFloorsTable
+from ecl.config.regulatory import BankFloorsTable, IracpNbfcTable
 from ecl.dates import month_end_from_index, month_index
 from ecl.ead.amortisation import revolving_ead
 from ecl.errors import ConfigError
@@ -44,8 +44,23 @@ F64 = NDArray[np.float64]
 
 
 @dataclass(frozen=True)
+class RegulatoryLayer:
+    """Floors, IRACP comparison and overlays (all paise)."""
+
+    floors: pl.DataFrame | None
+    iracp_by_class: pl.DataFrame | None
+    impairment_reserve_paise: int | None
+    overlays: pl.DataFrame
+    totals: dict[str, int]
+
+
+@dataclass(frozen=True)
 class EngineResult:
-    loans: pl.DataFrame
+    cfg: ClientConfig
+    tape: pl.DataFrame
+    frame: pl.DataFrame  # loan inputs at the reporting date (one row per loan)
+    loans: pl.DataFrame  # loan-level results
+    stages: pl.DataFrame
     prior_stages: pl.DataFrame
     transfers: pl.DataFrame
     roll_rates: RollRateModel
@@ -53,8 +68,8 @@ class EngineResult:
     workout: WorkoutResult
     lgd_segments: pl.DataFrame
     segment_merges: list[SegmentMerge]
+    regulatory: RegulatoryLayer
     row_counts: dict[str, int]
-    notes: list[str]
 
 
 def prepare_tape(cfg: ClientConfig, tape: pl.DataFrame) -> pl.DataFrame:
@@ -253,7 +268,61 @@ def loan_arrays(cfg: ClientConfig, df: pl.DataFrame, segments: tuple[str, ...]) 
     )
 
 
-def run_engine(cfg: ClientConfig, inputs: Inputs, floors: BankFloorsTable | None) -> EngineResult:
+def model_ecl_paise(
+    cfg: ClientConfig, frame: pl.DataFrame, curves: ScenarioCurves, *, lgd_mult: float = 1.0
+) -> NDArray[np.int64]:
+    """Model ECL per loan (paise) for ``frame`` under ``curves``: the recomputation entry
+    point used by sensitivities and the movement waterfall."""
+    a = loan_arrays(cfg, frame, curves.segments)
+    res = compute_ecl(a, curves.cum, cfg.pd.horizon_months_max, cfg.lgd.lgd_floor, lgd_mult)
+    return to_paise(final_ecl(res, a, curves.weights))
+
+
+def regulatory_layer(
+    cfg: ClientConfig,
+    loans: pl.DataFrame,
+    floors: BankFloorsTable | None,
+    iracp: IracpNbfcTable | None,
+) -> tuple[pl.DataFrame, RegulatoryLayer]:
+    """Add floor top-ups, final ECL and IRACP columns to ``loans``; build summary tables."""
+    floor_table = None
+    topup = np.zeros(loans.height, np.int64)
+    if cfg.client.framework == "rbi_bank":
+        if floors is None:
+            raise ConfigError("framework 'rbi_bank' needs regulatory.bank_floors_file")
+        floor_table, topup = bank_floors(loans, floors, cfg)
+    loans = loans.with_columns(
+        pl.Series("floor_topup_paise", topup),
+        (pl.col("model_ecl_paise") + pl.Series(topup)).alias("final_ecl_paise"),
+    )
+    ov = overlays_frame(cfg)
+    ov_total = int(ov["amount_paise"].sum()) if ov.height else 0
+    by_class, reserve = None, None
+    if cfg.client.framework == "ind_as_nbfc":
+        if iracp is None:
+            raise ConfigError("framework 'ind_as_nbfc' needs regulatory.iracp_file")
+        loans = loans.join(iracp_provision(loans, iracp, cfg), on="loan_id", how="left")
+        by_class, reserve = impairment_reserve(loans, ov_total)
+    model = int(loans["model_ecl_paise"].sum())
+    totals = {
+        "model_ecl_paise": model,
+        "floor_topup_paise": int(topup.sum()),
+        "overlays_paise": ov_total,
+        "final_ecl_paise": model + int(topup.sum()) + ov_total,
+        "gross_carrying_amount_paise": int(loans["gross_carrying_amount_paise"].sum()),
+    }
+    if reserve is not None:
+        totals["iracp_paise"] = int(loans["iracp_paise"].sum())
+        totals["impairment_reserve_paise"] = reserve
+    return loans, RegulatoryLayer(floor_table, by_class, reserve, ov, totals)
+
+
+def run_engine(
+    cfg: ClientConfig,
+    inputs: Inputs,
+    floors: BankFloorsTable | None,
+    iracp: IracpNbfcTable | None = None,
+) -> EngineResult:
     rd = cfg.client.reporting_date
     tape = prepare_tape(cfg, inputs.loan_tape)
     tape, merges = segment_tape(cfg, tape)
@@ -282,7 +351,7 @@ def run_engine(cfg: ClientConfig, inputs: Inputs, floors: BankFloorsTable | None
     frame = loan_inputs_frame(cfg, cur, lgd)
     arrays = loan_arrays(cfg, frame, curves.segments)
     res = compute_ecl(arrays, curves.cum, cfg.pd.horizon_months_max, cfg.lgd.lgd_floor)
-    loans = _loan_frame(frame, arrays, res, curves)
+    loans, reg = regulatory_layer(cfg, _loan_frame(frame, arrays, res, curves), floors, iracp)
     counts = {
         "tape_rows": inputs.loan_tape.height,
         "tape_rows_to_reporting_date": tape.height,
@@ -291,7 +360,20 @@ def run_engine(cfg: ClientConfig, inputs: Inputs, floors: BankFloorsTable | None
         "complete_workouts": wk.loan_level.height,
     }
     return EngineResult(
-        loans, prior, transfer_matrix(prior, stages), model, curves, wk, lgd, merges, counts, []
+        cfg,
+        tape,
+        frame,
+        loans,
+        stages,
+        prior,
+        transfer_matrix(prior, stages),
+        model,
+        curves,
+        wk,
+        lgd,
+        merges,
+        reg,
+        counts,
     )
 
 
@@ -350,7 +432,3 @@ def _loan_frame(
     return base.with_columns(
         pl.Series("gross_carrying_amount_paise", gca), *[pl.Series(k, v) for k, v in cols.items()]
     ).sort("loan_id")
-
-
-def reporting_date_of(cfg: ClientConfig) -> date:
-    return cfg.client.reporting_date

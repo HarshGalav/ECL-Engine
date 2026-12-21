@@ -15,3 +15,5 @@
 | [0011](0011-macro-model.md) | Forward-looking macro model | accepted |
 | [0012](0012-pd-floor.md) | How the PD floor is applied | accepted |
 | [0013](0013-money-in-paise.md) | Money stored as integer paise | accepted |
+| [0014](0014-movement-waterfall.md) | Movement waterfall: sequential counterfactual attribution | accepted |
+| [0015](0015-regulatory-layer.md) | IRACP comparison, prudential floors and overlays | accepted |
