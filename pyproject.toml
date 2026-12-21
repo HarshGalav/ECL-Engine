@@ -24,7 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 ui = ["streamlit>=1.38"]
-ml = ["scikit-learn>=1.5"]
+ml = ["scikit-learn>=1.5", "shap>=0.46"]
 llm = [
     "anthropic>=1",
 ]
@@ -73,7 +73,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["statsmodels.*", "scipy.*", "openpyxl.*", "docx.*", "reportlab.*", "pandera.*", "formulas.*", "fastexcel.*"]
+module = ["statsmodels.*", "scipy.*", "openpyxl.*", "docx.*", "reportlab.*", "pandera.*", "formulas.*", "fastexcel.*", "sklearn.*", "shap.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

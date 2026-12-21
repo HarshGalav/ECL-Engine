@@ -54,7 +54,7 @@ SCHEMA = {
 }
 
 
-def _at_observation(cfg: ClientConfig, obs: date) -> ClientConfig:
+def at_observation(cfg: ClientConfig, obs: date) -> ClientConfig:
     return cfg.model_copy(
         update={
             "client": cfg.client.model_copy(update={"reporting_date": obs}),
@@ -132,7 +132,7 @@ def backtest_12m(
     if not isinstance(first, date) or month_index(obs) - month_index(first) < MIN_HISTORY_MONTHS:
         return empty
     try:
-        old = run_engine(_at_observation(res.cfg, obs), inputs, floors, iracp)
+        old = run_engine(at_observation(res.cfg, obs), inputs, floors, iracp)
     except EclError as exc:
         log.warning("backtest.skipped", reason=str(exc))
         return empty
@@ -142,7 +142,8 @@ def backtest_12m(
         .select("loan_id", "cashflow_date", "amount", "collection_cost")
         .join(losses.select("loan_id", "default_date"), on="loan_id")
         .filter(pl.col("cashflow_date") > pl.col("default_date"))
-        .group_by("loan_id")
+        .sort("loan_id", "cashflow_date", "amount", "collection_cost")
+        .group_by("loan_id", maintain_order=True)
         .agg((pl.col("amount") - pl.col("collection_cost")).sum().alias("recovered"))
     )
     j = (

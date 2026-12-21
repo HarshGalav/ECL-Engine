@@ -25,14 +25,18 @@ config-driven, with an auto-generated report pack and audit manifest.
 
 ## Commands
 ```
-uv sync                      # install
+uv sync --all-extras         # install (core engine only: uv sync)
 uv run pytest -m "not slow"  # fast tests
 uv run ruff check . && uv run ruff format --check . && uv run mypy --strict src
 uv run ecl synth --loans 50000 --months 36 --seed 42 --out data/synthetic/
-uv run ecl run --config configs/client_template.yaml --inputs data/synthetic/
+uv run ecl run --config configs/client_template.yaml --inputs data/synthetic/ --report
+uv run ecl verify --run <id> # also: report, explain, signoff, challenger, review, purge
+uv run pytest -m slow        # 1M-row performance, Excel Trace formulas (about 5 minutes)
 ```
 
 ## Conventions
+- Do not pipe quality gates through `tail` in `&&` chains: it hides the exit code.
+- `ecl.challenger`, `ecl.llm` and `ecl.ui` must never be imported by the booked path (tested).
 - Units in names: `rate_annual`, `rate_monthly`, `amount_inr`.
 - Public functions document formula, units and assumption.
 - Log with structlog; raise `ecl.errors.*` with actionable messages.

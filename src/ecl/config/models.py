@@ -181,6 +181,16 @@ class PdConfig(StrictModel):
     )
     external_pd_table: dict[str, float] | None = None
 
+    @model_validator(mode="after")
+    def _only_roll_rate_is_booked(self) -> Self:
+        if self.method != "roll_rate" or self.external_pd_table is not None:
+            raise ValueError(
+                "only pd.method 'roll_rate' can produce the booked ECL. Vintage and scorecard PDs "
+                "are benchmarks: run `ecl challenger --run <run id>` to compare them (ADR 0023). "
+                "External PD tables are not supported."
+            )
+        return self
+
     @field_validator("dpd_buckets")
     @classmethod
     def _buckets_increasing(cls, v: list[int]) -> list[int]:

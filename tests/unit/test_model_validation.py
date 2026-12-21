@@ -44,3 +44,9 @@ def test_band_labels() -> None:
     df = pl.DataFrame({"s": [None, 600, 650, 799, 900]})
     out = df.select(_band(pl.col("s"), [650.0, 700.0, 800.0]).alias("b"))["b"].to_list()
     assert out == ["missing", "<650", "650-700", "700-800", ">=800"]
+
+
+def test_psi_is_bit_identical_on_repeat() -> None:
+    a = pl.Series("x", [f"k{i % 23}" for i in range(997)])
+    b = pl.Series("x", [f"k{(i * i) % 29}" for i in range(1009)])
+    assert len({psi(a, b) for _ in range(50)}) == 1

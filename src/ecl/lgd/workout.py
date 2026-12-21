@@ -89,7 +89,9 @@ def workout_lgd(
                 * (1.0 + rate).pow(-pl.max_horizontal(days, 0) / 365.0)
             ).alias("pv")
         )
-        .group_by("loan_id")
+        # Joins do not keep row order and float sums depend on it, so fix the order first.
+        .sort("loan_id", "cashflow_date", "pv")
+        .group_by("loan_id", maintain_order=True)
         .agg(pl.col("pv").sum().alias("pv_recoveries"))
     )
     loan = complete.join(pv, on="loan_id", how="left").with_columns(

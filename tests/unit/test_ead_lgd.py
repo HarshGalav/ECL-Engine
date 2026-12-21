@@ -94,3 +94,23 @@ def test_workout_lgd_complete_windows_only() -> None:
     lgd = dict(zip(res.loan_level["loan_id"], res.loan_level["lgd"], strict=True))
     assert lgd == {"a": pytest.approx(0.5), "b": pytest.approx(0.7)}  # c's workout still open
     assert res.segment_lgd["s"] == (pytest.approx(0.6), 2)
+
+
+def test_workout_lgd_does_not_depend_on_recovery_row_order() -> None:
+    """Float sums are order-dependent; the result must be bit-identical for any file order."""
+    n = 40
+    rec = pl.DataFrame(
+        {
+            "loan_id": ["a"] * n,
+            "default_date": [date(2024, 2, 29)] * n,
+            "cashflow_date": [date(2024, 3 + i % 9, 1 + i % 28) for i in range(n)],
+            "amount": [0.1 + i * 0.7 for i in range(n)],
+            "source": ["borrower"] * n,
+            "collection_cost": [0.01 * i for i in range(n)],
+        }
+    )
+    cfg = LgdConfig(workout_window_months=12)
+    ref = workout_lgd(_wtape(), rec, date(2025, 12, 31), cfg).loan_level
+    for seed in range(10):
+        shuffled = rec.sample(fraction=1.0, shuffle=True, seed=seed)
+        assert workout_lgd(_wtape(), shuffled, date(2025, 12, 31), cfg).loan_level.equals(ref)

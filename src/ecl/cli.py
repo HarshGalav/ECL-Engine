@@ -275,6 +275,46 @@ def draft_commentary_cmd(run: RunOpt, runs_dir: RunsDirOpt = Path("runs")) -> No
 
 
 @app.command()
+def challenger(run: RunOpt, runs_dir: RunsDirOpt = Path("runs")) -> None:
+    """Compare benchmark PD models with the booked method (never changes the booked ECL)."""
+    from ecl.challenger.run import LABEL, challenger_run
+
+    try:
+        run_dir = _run_path(runs_dir, run)
+        table = challenger_run(run_dir)
+    except EclError as exc:
+        _fail(exc)
+    typer.echo(f"{'Model':<28}{'AUC':>7}{'Gini':>7}{'Predicted':>11}{'Actual':>8}")
+    for r in table.iter_rows(named=True):
+        typer.echo(
+            f"{r['model']:<28}{r['auc']:>7.3f}{r['gini']:>7.3f}"
+            f"{r['predicted_defaults']:>11.0f}{r['defaults']:>8}"
+        )
+    typer.echo(f"{LABEL} Files: {run_dir / 'challenger'}")
+
+
+@app.command()
+def review(
+    runs_dir: RunsDirOpt = Path("runs"),
+    port: Annotated[int, typer.Option(help="Local port")] = 8501,
+) -> None:
+    """Open the review screen in a browser (this computer only; needs the 'ui' extra)."""
+    import importlib.util
+    import subprocess
+    import sys
+
+    if getattr(sys, "frozen", False) or importlib.util.find_spec("streamlit") is None:
+        _fail(EclError("The review screen needs a Python install: uv sync --extra ui"))
+    script = Path(__file__).parent / "ui" / "app.py"
+    subprocess.run(
+        [sys.executable, "-m", "streamlit", "run", str(script), "--server.address", "127.0.0.1",
+         "--server.port", str(port), "--browser.gatherUsageStats", "false",
+         "--", str(runs_dir)],
+        check=False,
+    )  # fmt: skip
+
+
+@app.command()
 def purge(
     client: Annotated[str, typer.Option(help="Client name exactly as in the config")],
     inputs: Annotated[

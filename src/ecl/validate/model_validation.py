@@ -78,7 +78,7 @@ def psi(expected: pl.Series, actual: pl.Series) -> float:
     """Population stability index between two categorical distributions."""
     e = expected.value_counts(normalize=True, name="e").rename({expected.name: "k"})
     a = actual.value_counts(normalize=True, name="a").rename({actual.name: "k"})
-    j = e.join(a, on="k", how="full", coalesce=True).fill_null(0.0)
+    j = e.join(a, on="k", how="full", coalesce=True).fill_null(0.0).sort("k")
     ev = np.maximum(j["e"].to_numpy(), PSI_FLOOR)
     av = np.maximum(j["a"].to_numpy(), PSI_FLOOR)
     return float(((av - ev) * np.log(av / ev)).sum())

@@ -24,3 +24,5 @@
 | [0020](0020-column-mapping-approval.md) | Column mapping needs a named approval | accepted |
 | [0021](0021-purge.md) | Client data purge | accepted |
 | [0022](0022-windows-package.md) | Windows package with PyInstaller | accepted |
+| [0023](0023-benchmark-and-challenger-models.md) | Benchmark and challenger models stay outside the booked path | accepted |
+| [0024](0024-review-screen.md) | Local Streamlit review screen | accepted |

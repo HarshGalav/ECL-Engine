@@ -40,7 +40,7 @@ def pack(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Q3 and Q4 runs on a tape with a PII column; Q4 has a waterfall and a report pack."""
     d = tmp_path_factory.mktemp("pack")
     inputs = d / "in"
-    generate(SynthParams(n_loans=5000, months=36, seed=5), inputs)
+    generate(SynthParams(n_loans=6000, months=36, seed=11), inputs)
     tape = pl.read_parquet(inputs / "loan_tape.parquet")
     tape.with_columns(pl.lit("Asha Example").alias("customer_name")).write_parquet(
         inputs / "loan_tape.parquet"
@@ -140,6 +140,39 @@ def test_cli_commands(pack: Path, tmp_path: Path) -> None:
     bad = call("verify", "--run", "q4")
     assert bad.exit_code == 1 and "VERIFICATION FAILED" in bad.output
     assert call("report", "--run", "nope").exit_code == 2
+
+
+def test_challenger_leaves_the_run_unchanged(pack: Path, tmp_path: Path) -> None:
+    pytest.importorskip("shap")
+    from ecl.challenger.run import challenger_run
+
+    copies = [tmp_path / "a", tmp_path / "b"]
+    for c in copies:
+        shutil.copytree(pack, c)
+        table = challenger_run(c)
+        assert check_integrity(c) == []
+        assert table["model"].to_list()[0].startswith("roll rate")
+        assert table["auc"].is_between(0.5, 1.0).all()
+    before, after = ((c / "challenger" / "summary.json").read_bytes() for c in copies)
+    assert before == after
+
+
+def test_review_screen(pack: Path, tmp_path: Path) -> None:
+    testing = pytest.importorskip("streamlit.testing.v1")
+    runs = tmp_path / "runs"
+    shutil.copytree(pack, runs / "q4")
+    script = f"from pathlib import Path\nfrom ecl.ui.app import main\nmain(Path({str(runs)!r}))\n"
+    at = testing.AppTest.from_string(script, default_timeout=60).run()
+    assert not at.exception
+    assert any("UNVERIFIED" in e.value for e in at.error)
+    at.text_input(key="reviewer").set_value("A Reviewer")
+    at.button[0].click().run()
+    assert read_manifest(runs / "q4" / "manifest.json").reviewer is None  # box not ticked
+    at.checkbox(key="agreed").check()
+    at.button[0].click().run()
+    assert not at.exception
+    assert read_manifest(runs / "q4" / "manifest.json").reviewer == "A Reviewer"
+    assert any("Signed off by A Reviewer" in s.value for s in at.success)
 
 
 def _trace(path: Path, loan_id: str, tmp: Path) -> tuple[float, float]:

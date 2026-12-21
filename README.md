@@ -112,7 +112,7 @@ you add `--include-signed-off`; check your record-retention rules first.
 ## For developers
 
 ```
-uv sync
+uv sync --all-extras                            # or plain `uv sync` for the core engine only
 uv run pytest -m "not slow"                     # fast tests
 uv run pytest -m slow                           # 1M-row performance and Excel formula checks
 uv run ruff check . && uv run ruff format --check . && uv run mypy --strict src
@@ -124,6 +124,10 @@ Build releases from a clean commit; a build with uncommitted code refuses to run
 `--allow-dirty`. PyInstaller cannot cross-compile, so the CI job `windows-package` builds the
 Windows version. Design decisions are in [docs/decisions](docs/decisions/README.md) and modelling
 assumptions in [docs/assumptions.md](docs/assumptions.md).
+
+Two extra commands need the Python install, not the packaged program. `ecl review` opens a review
+screen in the browser, on this computer only. `ecl challenger --run <run id>` compares scorecard
+and gradient-boosting PDs with the booked method. It never changes the booked ECL.
 
 The optional language-model features (`llm:` in the config) are off by default. They can suggest
 column mappings and draft commentary, and cannot change a number. With `anthropic` or `openai`,

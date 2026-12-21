@@ -82,6 +82,7 @@ def load_regulatory(cfg: ClientConfig, config_path: Path) -> Regulatory:
 
 ARCHIVED_CONFIG = "client.yaml"
 NOT_ARCHIVE = (
+    "challenger",
     "outputs",
     "explain",
     "report",
