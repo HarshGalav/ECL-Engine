@@ -18,6 +18,12 @@ timestamps inside xlsx/docx/pdf metadata; run ids inside outputs.
 - Parquet written with fixed compression and no statistics.
 - All randomness uses `numpy.random.SeedSequence` from seeds recorded in the manifest.
 
+- Joins do not keep row order, and Polars' parallel float sums can differ in the last bit
+  with row order or thread count. Sort after a join and before a float sum
+  (`group_by(..., maintain_order=True)` on sorted rows). A slow test compares outputs
+  run with 1 and 8 threads. (Added 2026-12-22, after workout LGD, backtest recoveries
+  and PSI were found summing unsorted rows.)
+
 ## Consequences
 `ecl verify` can compare SHA-256 hashes directly. A library upgrade may change bytes; it
 also changes the lockfile hash in the manifest, which explains the difference.
