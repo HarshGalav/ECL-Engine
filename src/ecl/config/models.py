@@ -13,6 +13,8 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ecl.errors import EclError
+
 Framework = Literal["ind_as_nbfc", "rbi_bank", "ifrs9"]
 NbfcLayer = Literal["base", "middle", "upper"]
 Comparison = Literal["gt", "ge"]
@@ -119,6 +121,15 @@ class DefaultDefinition(StrictModel):
         default_factory=lambda: ["Substandard", "Doubtful-1", "Doubtful-2", "Doubtful-3", "Loss"]
     )
     include_restructured_impaired: bool = True
+    restructured_impaired_months: int = Field(
+        default=12,
+        ge=0,
+        description=(
+            "A restructured loan counts as credit-impaired for this many months after "
+            "restructure_date. TODO(verify) against the RBI resolution framework's "
+            "'specified period'; 12 months is the conservative placeholder."
+        ),
+    )
     include_written_off: bool = True
     borrower_level_default: bool = False
 
@@ -184,6 +195,10 @@ class LgdConfig(StrictModel):
     collateral_haircuts: dict[str, float] = Field(default_factory=dict)
     recovery_cost_pct: dict[str, float] = Field(default_factory=dict)
     time_to_recovery_months: dict[str, int] = Field(default_factory=dict)
+    collateral_value_decline_annual: dict[str, float] = Field(
+        default_factory=dict,
+        description="Expected annual fall in collateral value by type (e.g. vehicle depreciation)",
+    )
     discount_rate: Literal["eir"] | float = "eir"
     min_defaults_for_workout: int = Field(default=30, ge=1)
     workout_window_months: int = Field(
@@ -200,7 +215,14 @@ class LgdConfig(StrictModel):
         description="Maps a segment to a backstop exposure type in the regulatory file",
     )
 
-    @field_validator("collateral_haircuts", "recovery_cost_pct")
+    @model_validator(mode="after")
+    def _ttr_for_every_haircut(self) -> Self:
+        missing = sorted(set(self.collateral_haircuts) - set(self.time_to_recovery_months))
+        if missing:
+            raise ValueError(f"lgd.time_to_recovery_months is missing collateral types {missing}")
+        return self
+
+    @field_validator("collateral_haircuts", "recovery_cost_pct", "collateral_value_decline_annual")
     @classmethod
     def _unit_interval(cls, v: dict[str, float]) -> dict[str, float]:
         bad = {k: x for k, x in v.items() if not 0.0 <= x <= 1.0}
@@ -227,6 +249,15 @@ class MacroConfig(StrictModel):
     )
     model: MacroModel = "logit_regression"
     driver_lag_quarters: int = Field(default=0, ge=0, le=4)
+    expected_signs: dict[str, Literal[-1, 1]] = Field(
+        default_factory=lambda: dict[str, Literal[-1, 1]](
+            real_gdp_growth=-1, cpi_inflation=1, repo_rate=1
+        ),
+        description=(
+            "Economically expected sign of each driver's effect on default rates. Drivers "
+            "fitted with the wrong sign are dropped one at a time and the model refitted."
+        ),
+    )
     scenarios_file: str = "macro_scenarios.csv"
     forecast_horizon_quarters: int = Field(default=12, ge=1)
     reversion_quarters: int = Field(default=8, ge=0)
@@ -318,6 +349,13 @@ class ClientConfig(StrictModel):
                 f"the last pd.dpd_buckets edge ({pd.dpd_buckets[-1]}) must equal the first "
                 f"default DPD ({dd.first_default_dpd}) so the absorbing bucket is default"
             )
+        from ecl.segment.filters import parse_filter
+
+        for rule in self.segmentation.segments:
+            try:
+                parse_filter(rule.filter, CANONICAL_FIELDS)
+            except EclError as exc:
+                raise ValueError(f"segment '{rule.name}': {exc}") from exc
         segs = {s.name for s in self.segmentation.segments}
         if self.segmentation.fallback_segment:
             segs.add(self.segmentation.fallback_segment)

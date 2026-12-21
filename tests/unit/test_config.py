@@ -100,3 +100,9 @@ def test_verified_table_needs_signoff(tmp_path: Path, repo_root: Path) -> None:
     p.write_text(yaml.safe_dump(data), encoding="utf-8")
     with pytest.raises(ConfigError, match="verified_by"):
         load_iracp_table(p)
+
+
+def test_bad_segment_filter_rejected_at_load(tmp_path: Path, template: dict[str, Any]) -> None:
+    template["segmentation"]["segments"][0]["filter"] = "open('x')"
+    with pytest.raises(ConfigError, match="segment 'vehicle_secured'"):
+        load_client_config(_write(tmp_path, template))

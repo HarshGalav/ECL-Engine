@@ -1,0 +1,166 @@
+"""Property tests (build prompt §13): invariants that must hold for any valid input."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date
+
+import numpy as np
+import polars as pl
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from hypothesis.extra.numpy import arrays
+
+from ecl.compute.ecl import LGD_COLLATERAL, LGD_SCALAR, LoanArrays, compute_ecl, final_ecl
+from ecl.config.models import ClientConfig, Segmentation, SegmentRule
+from ecl.pd.roll_rate import assert_stochastic, cumulative_pd
+from ecl.pd.term_structure import apply_pd_floor, scale_hazards
+from ecl.segment.assign import assign_segments
+from tests.helpers import loan_history, tape
+
+SETTINGS = settings(max_examples=60, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+H = 60
+
+
+@st.composite
+def stochastic_matrix(draw: st.DrawFn, k: int = 5) -> np.ndarray:
+    raw = draw(arrays(np.float64, (k - 1, k), elements=st.floats(0.0, 1.0)))
+    raw[:, 0] += 1e-3  # avoid all-zero rows
+    p = np.zeros((k, k))
+    p[: k - 1] = raw / raw.sum(axis=1, keepdims=True)
+    p[k - 1, k - 1] = 1.0
+    return p
+
+
+@st.composite
+def portfolio(draw: st.DrawFn) -> tuple[LoanArrays, np.ndarray]:
+    n = draw(st.integers(1, 12))
+    p = draw(stochastic_matrix())
+    cum = np.stack([cumulative_pd(p, H), cumulative_pd(p, H)])[:, None]  # (S=2, G=1, K-1, H+1)
+    f = lambda lo, hi: np.array(draw(st.lists(st.floats(lo, hi), min_size=n, max_size=n)))  # noqa: E731
+    i = lambda lo, hi: np.array(draw(st.lists(st.integers(lo, hi), min_size=n, max_size=n)))  # noqa: E731
+    out = f(1_000, 5_000_000)
+    a = LoanArrays(
+        segment_idx=np.zeros(n, np.int64),
+        bucket=i(0, 3),
+        stage=i(1, 3),
+        poci=np.array(draw(st.lists(st.booleans(), min_size=n, max_size=n))),
+        remaining=i(1, H),
+        outstanding=out,
+        accrued=f(0, 10_000),
+        write_off_amount=np.zeros(n),
+        rate_m_contract=f(0.001, 0.03),
+        emi=np.full(n, np.nan),
+        eir_annual=f(0.0, 0.4),
+        lgd_discount_annual=f(0.0, 0.4),
+        prepay_annual=f(0.0, 0.5),
+        revolving_ead=np.full(n, np.nan),
+        lgd_method=np.array(
+            draw(st.lists(st.sampled_from([LGD_SCALAR, LGD_COLLATERAL]), min_size=n, max_size=n))
+        ),
+        lgd_scalar=f(0.0, 1.0),
+        cv_now=f(0.0, 6_000_000),
+        cv_decline_annual=f(0.0, 0.3),
+        haircut=f(0.0, 1.0),
+        recovery_cost_pct=f(0.0, 0.2),
+        ttr_months=f(0, 36),
+    )
+    return a, cum
+
+
+W = np.array([0.6, 0.4])
+
+
+@SETTINGS
+@given(portfolio())
+def test_ecl_non_negative_and_lifetime_ge_12m(pc: tuple[LoanArrays, np.ndarray]) -> None:
+    a, cum = pc
+    r = compute_ecl(a, cum, H)
+    assert (final_ecl(r, a, W) >= 0).all()
+    assert (r.ecl_lifetime_by_scenario >= r.ecl_12m_by_scenario - 1e-9).all()
+
+
+@SETTINGS
+@given(portfolio(), st.floats(1.0, 3.0))
+def test_higher_pd_never_lowers_ecl(pc: tuple[LoanArrays, np.ndarray], k: float) -> None:
+    a, cum = pc
+    up = np.stack([scale_hazards(c, np.full(H, k)) for c in cum.reshape(-1, *cum.shape[2:])])
+    up = up.reshape(cum.shape)
+    base = final_ecl(compute_ecl(a, cum, H), a, W)
+    high = final_ecl(compute_ecl(a, up, H), a, W)
+    assert (high >= base - 1e-6).all()
+
+
+@SETTINGS
+@given(portfolio(), st.floats(0.0, 0.5))
+def test_higher_lgd_never_lowers_ecl(pc: tuple[LoanArrays, np.ndarray], bump: float) -> None:
+    a, cum = pc
+    worse = replace(
+        a,
+        lgd_scalar=np.minimum(a.lgd_scalar + bump, 1.0),
+        haircut=np.minimum(a.haircut + bump, 1.0),
+    )
+    assert (
+        final_ecl(compute_ecl(worse, cum, H), worse, W)
+        >= final_ecl(compute_ecl(a, cum, H), a, W) - 1e-6
+    ).all()
+
+
+@SETTINGS
+@given(stochastic_matrix(), st.one_of(st.just(0.0), st.floats(1e-8, 0.05)))
+def test_curves_valid(p: np.ndarray, floor: float) -> None:
+    assert_stochastic(p)
+    cum = cumulative_pd(p, 120)
+    assert (np.diff(cum, axis=1) >= 0).all() and (cum >= 0).all() and (cum <= 1).all()
+    floored, _ = apply_pd_floor(cum, floor)
+    assert (np.diff(floored, axis=1) >= -1e-15).all()
+    assert (floored[:, 12] >= floor * (1 - 1e-9)).all()
+
+
+@SETTINGS
+@given(
+    st.lists(
+        st.tuples(st.sampled_from(["vehicle", "personal", "gold", "home"]), st.booleans()),
+        min_size=1,
+        max_size=40,
+    )
+)
+def test_every_loan_in_exactly_one_segment(loans: list[tuple[str, bool]]) -> None:
+    df = pl.DataFrame(
+        {
+            "loan_id": [str(i) for i in range(len(loans))],
+            "product": [p for p, _ in loans],
+            "secured_flag": [s for _, s in loans],
+        }
+    )
+    seg = Segmentation(
+        segments=[
+            SegmentRule(name="veh", filter="product == 'vehicle' and secured_flag"),
+            SegmentRule(name="unsec", filter="not secured_flag"),
+        ],
+        fallback_segment="other",
+    )
+    out = assign_segments(df, seg)
+    assert out.height == df.height and out["segment"].null_count() == 0
+
+
+@settings(
+    max_examples=40,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.function_scoped_fixture],
+)
+@given(st.lists(st.lists(st.integers(0, 120), min_size=1, max_size=14), min_size=1, max_size=8))
+def test_every_loan_exactly_one_stage(template_cfg: ClientConfig, paths: list[list[int]]) -> None:
+    from ecl.staging.default import add_bucket, add_default_flag
+    from ecl.staging.stage import stage_as_of
+
+    end = date(2026, 12, 31)
+    rows = [r for i, p in enumerate(paths) for r in loan_history(f"L{i}", end, p)]
+    t = add_bucket(add_default_flag(tape(rows), template_cfg.default_definition), template_cfg.pd)
+    out = stage_as_of(t.with_columns(pl.lit("s").alias("segment")), end, template_cfg, None)
+    assert out.height == len(paths)
+    assert set(out["stage"].to_list()) <= {1, 2, 3}
+    # a loan currently in default is always Stage 3
+    cur_default = {f"L{i}" for i, p in enumerate(paths) if p[-1] > 90}
+    s3 = set(out.filter(pl.col("stage") == 3)["loan_id"].to_list())
+    assert cur_default <= s3

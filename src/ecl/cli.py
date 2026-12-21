@@ -72,5 +72,54 @@ def check_config(
     typer.echo(f"{config}: OK")
 
 
+@app.command()
+def validate(
+    config: Annotated[Path, typer.Option(help="Client YAML file")],
+    inputs: Annotated[Path, typer.Option(help="Folder with the input files")],
+) -> None:
+    """Load inputs and run data-quality checks without computing ECL."""
+    from ecl.config import load_client_config
+    from ecl.intake.readers import load_inputs
+    from ecl.validate.checks import run_checks
+
+    try:
+        cfg = load_client_config(config)
+        excs = run_checks(load_inputs(inputs, cfg), cfg)
+    except EclError as exc:
+        _fail(exc)
+    for e in excs:
+        typer.echo(f"{e.severity.upper():8} {e.check_id} {e.description} ({e.row_count} rows)")
+    errors = sum(e.severity == "error" for e in excs)
+    typer.echo(f"{len(excs)} exception(s), {errors} blocking error(s)")
+    if errors:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def run(
+    config: Annotated[Path, typer.Option(help="Client YAML file")],
+    inputs: Annotated[Path, typer.Option(help="Folder with the input files")],
+    runs_dir: Annotated[Path, typer.Option(help="Where run folders are written")] = Path("runs"),
+    accept_exceptions: Annotated[
+        Path | None, typer.Option(help="YAML sign-off for blocking data-quality errors")
+    ] = None,
+    allow_dirty: Annotated[
+        bool, typer.Option(help="Run on uncommitted code (recorded in the manifest)")
+    ] = False,
+) -> None:
+    """Compute ECL for the reporting date and write a run folder with a manifest."""
+    from ecl.run import execute_run
+
+    try:
+        run_dir, result = execute_run(
+            config, inputs, runs_dir, accept_file=accept_exceptions, allow_dirty=allow_dirty
+        )
+    except EclError as exc:
+        _fail(exc)
+    total = int(result.loans["model_ecl_paise"].sum()) / 100
+    typer.echo(f"Run written to {run_dir}")
+    typer.echo(f"Model ECL: INR {total:,.2f} on {result.loans.height:,} loans")
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()

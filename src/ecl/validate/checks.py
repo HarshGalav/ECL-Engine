@@ -53,13 +53,11 @@ def check_duplicates(t: pl.DataFrame) -> list[DQException]:
 
 
 def check_gaps(t: pl.DataFrame) -> list[DQException]:
-    """Loan missing for one or more month-ends and then reappearing."""
-    months = t.select(pl.col("snapshot_date").unique().sort()).with_row_index("m")
-    g = (
-        t.join(months, on="snapshot_date")
-        .sort(["loan_id", "m"])
-        .with_columns(gap=pl.col("m").diff().over("loan_id"))
-    )
+    """Loan missing for one or more calendar month-ends and then reappearing."""
+    mi = pl.col("snapshot_date").dt.year().cast(pl.Int32) * 12 + pl.col(
+        "snapshot_date"
+    ).dt.month().cast(pl.Int32)
+    g = t.sort(["loan_id", "snapshot_date"]).with_columns(gap=mi.diff().over("loan_id"))
     return _exc(
         "DQ002",
         "warning",

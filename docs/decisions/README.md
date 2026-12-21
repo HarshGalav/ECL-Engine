@@ -11,3 +11,7 @@
 | [0007](0007-reportlab-for-pdf.md) | reportlab for PDF output | accepted |
 | [0008](0008-golden-test-workbook.md) | Golden test workbook with live formulas | accepted |
 | [0009](0009-regulatory-placeholders.md) | Regulatory tables: best-recall values, flagged | accepted |
+| [0010](0010-sicr-lifetime-pd-comparison.md) | SICR lifetime-PD test without origination PDs | accepted |
+| [0011](0011-macro-model.md) | Forward-looking macro model | accepted |
+| [0012](0012-pd-floor.md) | How the PD floor is applied | accepted |
+| [0013](0013-money-in-paise.md) | Money stored as integer paise | accepted |

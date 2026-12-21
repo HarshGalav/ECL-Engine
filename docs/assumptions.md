@@ -13,3 +13,10 @@ a check stricter) or `neutral`. `Verified` is `yes` only after a named owner has
 | A-005 | Prepayment is independent of default and constant over life | Usual simplification; rate 0 gives the conservative answer | neutral | Model developer | no |
 | A-006 | Regulatory rates and floors are best-recall placeholders until verified (ADR 0009) | No RBI text available to the developer | conservative | Product owner | no |
 | A-007 | Synthetic data parameters are illustrative and not calibrated to any lender | Phase 0 test data | neutral | Model developer | yes |
+| A-008 | Every loan was performing (bucket 0) at origination; SICR compares with a bucket-0 loan of the same segment and remaining term (ADR 0010) | No origination PD on tapes | neutral | Model developer | no |
+| A-009 | Restructured loans are credit-impaired for 12 months after restructure_date (TODO(verify) RBI specified period) | Conservative placeholder | conservative | Product owner | no |
+| A-010 | Collateral value falls at a configured annual rate by type (template vehicle 15%) and recovery takes a fixed time by type | No collateral-specific recovery history in the template | conservative | Model developer | no |
+| A-011 | Macro effect is common to all segments (portfolio-level GLM) and reverts to TTC after 12 quarters plus 8 quarters glide (ADR 0011) | Short history | neutral | Model developer | no |
+| A-012 | Workout LGD uses only defaults with a complete 24-month window; segment LGD is default-weighted | EBA/GL/2017/16 §150 | neutral | Model developer | no |
+| A-013 | Default in month t occurs before that month's instalment, so EAD(t) = balance at start of month + accrued interest | Common simplification; slightly conservative | conservative | Model developer | no |
+| A-014 | Loans past contractual maturity but not closed have one month of remaining life | Avoids zero-life loans | neutral | Model developer | no |

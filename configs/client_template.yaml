@@ -73,6 +73,10 @@ lgd:
     vehicle: 9
     gold: 3
     property: 36
+  collateral_value_decline_annual:
+    vehicle: 0.15
+    gold: 0.0
+    property: 0.0
   discount_rate: "eir"
   min_defaults_for_workout: 30
   workout_window_months: 24
@@ -97,6 +101,7 @@ macro:
   drivers: ["real_gdp_growth", "cpi_inflation", "repo_rate"]
   model: "logit_regression"         # logit_regression | vasicek_z | none
   driver_lag_quarters: 0
+  expected_signs: {real_gdp_growth: -1, cpi_inflation: 1, repo_rate: 1}
   scenarios_file: "macro_scenarios.csv"
   forecast_horizon_quarters: 12
   reversion_quarters: 8

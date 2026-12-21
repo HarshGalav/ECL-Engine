@@ -17,3 +17,10 @@ def repo_root() -> Path:
 @pytest.fixture(scope="session")
 def template_config_path() -> Path:
     return REPO / "configs" / "client_template.yaml"
+
+
+@pytest.fixture(scope="session")
+def template_cfg(template_config_path: Path):  # type: ignore[no-untyped-def]
+    from ecl.config import load_client_config
+
+    return load_client_config(template_config_path)
