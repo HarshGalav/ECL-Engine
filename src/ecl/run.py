@@ -98,9 +98,9 @@ def _archive(
         ("regulatory", "bank_floors_file"),
         ("lgd", "backstop_file"),
     ):
-        ref = (data.get(section) or {}).get(key)
-        if ref in archived:
-            data[section][key] = archived[ref]
+        value = (data.get(section) or {}).get(key)
+        if isinstance(value, str) and value in archived:
+            data[section][key] = archived[value]
     (cfg_dir / ARCHIVED_CONFIG).write_text(
         yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8"
     )
