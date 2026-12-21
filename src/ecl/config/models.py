@@ -327,6 +327,9 @@ class SensitivityConfig(StrictModel):
 class ClientConfig(StrictModel):
     client: ClientSection
     column_mapping: dict[str, str] = Field(default_factory=dict)
+    mapping_file: str | None = Field(
+        default=None, description="Approved file from `ecl map-suggest`; replaces column_mapping"
+    )
     pii: PiiConfig = PiiConfig()
     segmentation: Segmentation
     default_definition: DefaultDefinition = DefaultDefinition()
@@ -353,6 +356,12 @@ class ClientConfig(StrictModel):
         if dupes:
             raise ValueError(f"several client columns map to the same field: {dupes}")
         return v
+
+    @model_validator(mode="after")
+    def _one_mapping_source(self) -> Self:
+        if self.mapping_file and self.column_mapping:
+            raise ValueError("use either column_mapping or mapping_file, not both")
+        return self
 
     @model_validator(mode="after")
     def _cross_checks(self) -> Self:

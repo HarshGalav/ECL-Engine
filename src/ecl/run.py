@@ -23,6 +23,7 @@ import yaml
 from ecl.audit.hashing import hash_tree, sha256_file, sha256_json
 from ecl.audit.manifest import (
     Manifest,
+    code_root,
     environment_info,
     git_changelog,
     git_info,
@@ -47,7 +48,7 @@ from ecl.validate.backtest import backtest_12m
 from ecl.validate.checks import enforce, load_acceptances, run_checks
 
 log = get_logger(__name__)
-CODE_ROOT = Path(__file__).resolve().parents[2]
+CODE_ROOT = code_root()
 
 
 @dataclass(frozen=True)
@@ -80,7 +81,14 @@ def load_regulatory(cfg: ClientConfig, config_path: Path) -> Regulatory:
 
 
 ARCHIVED_CONFIG = "client.yaml"
-NOT_ARCHIVE = ("outputs", "explain", "report", "manifest.json", "verification.json")
+NOT_ARCHIVE = (
+    "outputs",
+    "explain",
+    "report",
+    "manifest.json",
+    "verification.json",
+    "commentary.json",
+)
 
 
 ARCHIVED_ACCEPTANCES = "accepted_exceptions.yaml"
@@ -157,6 +165,8 @@ def _archive(
         value = (data.get(section) or {}).get(key)
         if isinstance(value, str) and value in archived:
             data[section][key] = archived[value]
+    if data.pop("mapping_file", None):
+        data["column_mapping"] = dict(cfg.column_mapping)
     (cfg_dir / ARCHIVED_CONFIG).write_text(
         yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8"
     )

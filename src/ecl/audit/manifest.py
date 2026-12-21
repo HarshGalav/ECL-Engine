@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import getpass
 import importlib.metadata
+import json
 import platform
 import subprocess
 import sys
@@ -105,6 +106,29 @@ def new_run_id() -> str:
     return str(uuid.uuid4())
 
 
+def code_root() -> Path:
+    """Repository root, or the bundle folder in the packaged (PyInstaller) build."""
+    if getattr(sys, "frozen", False):
+        return Path(str(getattr(sys, "_MEIPASS")))  # noqa: B009 - set by PyInstaller only
+    return Path(__file__).resolve().parents[3]
+
+
+BUILD_INFO = "build_info.json"  # written by packaging/ecl.spec
+
+
+def _packaged_git_info(allow_dirty: bool) -> GitInfo:
+    """Commit the packaged program was built from (never the folder it is unpacked in)."""
+    p = code_root() / BUILD_INFO
+    info = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    dirty = bool(info.get("dirty", True))
+    if dirty and not allow_dirty:
+        raise ReproducibilityError(
+            "This program was built from uncommitted code, so its results cannot be traced to "
+            "a commit. Use a release build, or pass --allow-dirty (recorded in the manifest)."
+        )
+    return GitInfo(commit=info.get("commit"), dirty=dirty, allow_dirty=allow_dirty)
+
+
 def _run_git(args: list[str], cwd: Path) -> str | None:
     try:
         res = subprocess.run(
@@ -118,9 +142,11 @@ def _run_git(args: list[str], cwd: Path) -> str | None:
 def git_info(repo: Path, allow_dirty: bool) -> GitInfo:
     """Commit hash and dirty flag. Refuses a dirty tree unless ``allow_dirty``.
 
-    Outside a git checkout (e.g. the packaged Windows build) commit is ``None``; the
-    engine version in ``environment.packages`` then identifies the code.
+    The packaged build reports the commit it was built from. Outside a git checkout commit is
+    ``None``; the engine version in ``environment.packages`` then identifies the code.
     """
+    if getattr(sys, "frozen", False):
+        return _packaged_git_info(allow_dirty)
     commit = _run_git(["rev-parse", "HEAD"], repo)
     if commit is None:
         return GitInfo(commit=None, dirty=False, allow_dirty=allow_dirty)
@@ -138,6 +164,8 @@ def git_info(repo: Path, allow_dirty: bool) -> GitInfo:
 
 def git_changelog(repo: Path, n: int = 30) -> str:
     """Last ``n`` commits as 'hash date subject' lines ('' outside a git checkout)."""
+    if getattr(sys, "frozen", False):
+        return ""
     return _run_git(["log", f"-{n}", "--date=short", "--format=%h %ad %s"], repo) or ""
 
 

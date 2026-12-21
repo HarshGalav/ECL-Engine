@@ -25,3 +25,6 @@ runs/
 # Spreadsheets only allowed inside tests/golden
 *.xlsx
 !tests/golden/**/*.xlsx
+certificates/
+build/
+dist/

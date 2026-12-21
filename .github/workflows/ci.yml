@@ -21,3 +21,20 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy --strict src
       - run: uv run pytest -m "not slow" --cov --cov-report=term-missing
+
+  windows-package:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --group build
+      - run: uv run --group build pyinstaller packaging/ecl.spec --noconfirm
+      - run: packaging/smoke_test.sh dist/ecl
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ecl-windows
+          path: dist/ecl

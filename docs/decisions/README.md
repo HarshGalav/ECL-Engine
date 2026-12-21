@@ -20,3 +20,7 @@
 | [0016](0016-report-pack.md) | Report pack is built only from the run folder and is byte-reproducible | accepted |
 | [0017](0017-verify-signoff-and-archive.md) | Self-contained run archive, verification and sign-off rules | accepted |
 | [0018](0018-validation-and-backtest.md) | Validation tests and the out-of-time backtest | accepted |
+| [0019](0019-optional-llm-module.md) | Optional LLM module | accepted |
+| [0020](0020-column-mapping-approval.md) | Column mapping needs a named approval | accepted |
+| [0021](0021-purge.md) | Client data purge | accepted |
+| [0022](0022-windows-package.md) | Windows package with PyInstaller | accepted |

@@ -10,6 +10,7 @@ client:
 # client column -> canonical field. Must be approved by a human (see `ecl map-suggest`).
 # Empty here because the synthetic tape already uses canonical names.
 column_mapping: {}
+mapping_file: null                  # approved file from `ecl map-suggest` (instead of the above)
 
 pii:
   allow_columns: []                 # columns kept even though they look like personal data
@@ -132,7 +133,8 @@ sensitivity:
 
 llm:
   enabled: false
-  provider: "ollama"
+  provider: "ollama"                # ollama (local) | anthropic | openai
+  model: null                       # required when enabled
   allow_loan_level_data: false
 
 seed: 20261231

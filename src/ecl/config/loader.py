@@ -46,8 +46,18 @@ def _validate[M: BaseModel](model: type[M], path: Path) -> M:
 
 
 def load_client_config(path: Path) -> ClientConfig:
-    """Read and validate a client YAML file."""
-    return _validate(ClientConfig, path)
+    """Read and validate a client YAML file; an approved ``mapping_file`` is merged in."""
+    cfg = _validate(ClientConfig, path)
+    if cfg.mapping_file is None:
+        return cfg
+    from ecl.intake.mapping import load_mapping
+
+    mapping = load_mapping(resolve_path(cfg.mapping_file, path))
+    data = {**cfg.model_dump(), "mapping_file": None, "column_mapping": mapping}
+    try:
+        return ClientConfig.model_validate(data)
+    except ValidationError as exc:
+        raise ConfigError(format_validation_error(Path(cfg.mapping_file), exc)) from exc
 
 
 def resolve_path(ref: str, config_path: Path) -> Path:

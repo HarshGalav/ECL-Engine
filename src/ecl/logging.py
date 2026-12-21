@@ -10,15 +10,20 @@ from typing import Any, TextIO
 import structlog
 
 
+def _stderr_logger(*_: Any) -> structlog.PrintLogger:
+    """Logger on the *current* stderr, so a stream closed or replaced later is never used."""
+    return structlog.PrintLogger(sys.stderr)
+
+
 def configure_logging(level: str = "INFO", log_file: Path | None = None) -> None:
     """Configure structlog to emit one JSON object per line to stderr (and a file)."""
-    streams: list[TextIO] = [sys.stderr]
+    files: list[TextIO] = []
     if log_file is not None:
         log_file.parent.mkdir(parents=True, exist_ok=True)
-        streams.append(log_file.open("a", encoding="utf-8"))
+        files.append(log_file.open("a", encoding="utf-8"))
 
     def _tee(_: Any, __: str, event: Any) -> Any:  # receives the rendered JSON string
-        for s in streams[1:]:
+        for s in files:
             s.write(str(event) + "\n")
             s.flush()
         return event
@@ -34,7 +39,7 @@ def configure_logging(level: str = "INFO", log_file: Path | None = None) -> None
         wrapper_class=structlog.make_filtering_bound_logger(
             logging.getLevelNamesMapping()[level.upper()]
         ),
-        logger_factory=structlog.PrintLoggerFactory(file=streams[0]),
+        logger_factory=_stderr_logger,
         cache_logger_on_first_use=False,
     )
 

@@ -109,6 +109,9 @@ def run(
     prior_run: Annotated[
         str | None, typer.Option(help="Prior run id (or folder) for the movement waterfall")
     ] = None,
+    with_report: Annotated[
+        bool, typer.Option("--report", help="Also write the report pack")
+    ] = False,
 ) -> None:
     """Compute ECL for the reporting date and write a run folder with a manifest."""
     from ecl.run import execute_run
@@ -139,6 +142,8 @@ def run(
         if key in t:
             label = key.removesuffix("_paise").replace("_", " ").capitalize()
             typer.echo(f"  {label:<22} INR {t[key] / 100:>18,.2f}")
+    if with_report:
+        report(str(run_dir))
 
 
 RunOpt = Annotated[str, typer.Option("--run", help="Run id (or path of the run folder)")]
@@ -220,6 +225,98 @@ def signoff(
     typer.echo(f"Signed off by {reviewer} at {when} (UTC)")
 
 
+@app.command("map-suggest")
+def map_suggest(
+    sample: Annotated[Path, typer.Option(help="Client loan file (CSV, XLSX or Parquet)")],
+    out: Annotated[Path, typer.Option(help="Proposal to write")] = Path("column_mapping.yaml"),
+    config: Annotated[
+        Path | None, typer.Option(help="Client YAML; needed only to use the LLM module")
+    ] = None,
+) -> None:
+    """Propose a column mapping for a person to check and approve."""
+    from ecl.config import load_client_config
+    from ecl.intake.mapping import suggest_mapping, write_mapping
+
+    try:
+        llm = None
+        if config is not None and (llm_cfg := load_client_config(config).llm).enabled:
+            from ecl.llm.client import make_client
+
+            llm = make_client(llm_cfg)
+        m = suggest_mapping(sample, llm)
+        write_mapping(m, out)
+    except EclError as exc:
+        _fail(exc)
+    for c in m.columns:
+        target = c.field or ("(dropped: personal data)" if c.basis == "personal data" else "?")
+        typer.echo(f"  {c.column:<32} {target:<28} {c.confidence:4.0%}  {c.basis}")
+    if m.missing_required_fields:
+        typer.secho(
+            f"Required fields with no column: {', '.join(m.missing_required_fields)}",
+            fg=typer.colors.YELLOW,
+        )
+    typer.echo(f"Proposal written to {out}. Check it, then set approved: true.")
+
+
+@app.command("draft-commentary")
+def draft_commentary_cmd(run: RunOpt, runs_dir: RunsDirOpt = Path("runs")) -> None:
+    """Optional: draft board-note commentary with a language model (llm.enabled)."""
+    from ecl.config import load_client_config
+    from ecl.llm.client import make_client
+    from ecl.llm.narrative import draft_commentary
+
+    try:
+        run_dir = _run_path(runs_dir, run)
+        client = make_client(load_client_config(run_dir / "config" / "client.yaml").llm)
+        out = draft_commentary(run_dir, client)
+    except EclError as exc:
+        _fail(exc)
+    typer.echo(f"Draft written to {out}. Run `ecl report` again to include it, then review it.")
+
+
+@app.command()
+def purge(
+    client: Annotated[str, typer.Option(help="Client name exactly as in the config")],
+    inputs: Annotated[
+        Path | None, typer.Option(help="Also delete this input folder (below data/clients)")
+    ] = None,
+    confirm: Annotated[
+        str | None, typer.Option(help="Type the client name again to really delete")
+    ] = None,
+    include_signed_off: Annotated[
+        bool, typer.Option(help="Also delete signed-off runs (check retention rules first)")
+    ] = False,
+    runs_dir: RunsDirOpt = Path("runs"),
+    clients_dir: Annotated[Path, typer.Option(help="Parent of client inputs")] = Path(
+        "data/clients"
+    ),
+    certificates: Annotated[Path, typer.Option(help="Where the certificate goes")] = Path(
+        "certificates"
+    ),
+) -> None:
+    """Delete a client's inputs and runs. Lists them only, unless --confirm is given."""
+    from ecl.audit.purge import execute_purge, plan_purge
+
+    try:
+        plan = plan_purge(client, runs_dir, clients_dir, inputs, include_signed_off)
+        for d in plan.folders:
+            typer.echo(f"  delete  {d}")
+        for d in plan.kept_signed_off:
+            typer.echo(f"  keep    {d} (signed off; use --include-signed-off to delete)")
+        for d in plan.unreadable:
+            typer.secho(f"  check   {d} (no readable manifest)", fg=typer.colors.YELLOW)
+        if confirm is None:
+            typer.echo(f"Dry run: {len(plan.files())} file(s) would be deleted, nothing was.")
+            typer.echo(f'To delete them, add: --confirm "{client}"')
+            return
+        if confirm != client:
+            raise EclError("--confirm does not match --client; nothing was deleted")
+        cert = execute_purge(plan, certificates)
+    except EclError as exc:
+        _fail(exc)
+    typer.echo(f"Deleted. Certificate: {cert}")
+
+
 def _run_path(runs_dir: Path, run: str) -> Path:
     p = Path(run)
     if p.is_dir():
@@ -228,6 +325,26 @@ def _run_path(runs_dir: Path, run: str) -> Path:
     if not cand.is_dir():
         raise ReproducibilityError(f"Run '{run}' not found under {runs_dir}")
     return cand
+
+
+@app.command("init")
+def init(
+    folder: Annotated[Path, typer.Option(help="New folder for the client's settings")],
+) -> None:
+    """Create a settings folder: the client template and the regulatory tables."""
+    import shutil
+
+    from ecl.audit.manifest import code_root
+
+    try:
+        if folder.exists():
+            raise EclError(f"{folder} already exists; choose a new folder")
+        src = code_root() / "configs"
+        shutil.copytree(src / "regulatory", folder / "regulatory")
+        shutil.copyfile(src / "client_template.yaml", folder / "client.yaml")
+    except EclError as exc:
+        _fail(exc)
+    typer.echo(f"Created {folder}. Edit {folder / 'client.yaml'} next.")
 
 
 if __name__ == "__main__":  # pragma: no cover
