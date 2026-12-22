@@ -8,6 +8,10 @@ all workings, a board note, disclosure tables, a methodology document and an aud
 > that nobody has checked against the RBI text yet. Every report says so in red until someone
 > verifies them (step 7).
 
+> **Further reading:** [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains the code, inputs and
+> outputs; [docs/ECL_EXPLAINED.md](docs/ECL_EXPLAINED.md) explains the finance behind the numbers
+> for readers without a banking background.
+
 ## Run a quarter on Windows
 
 You need the `ecl` program folder and your loan data. You do not need Python.
